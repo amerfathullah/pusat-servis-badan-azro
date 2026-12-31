@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest'
-import { addPelanggan, AMINAH, book, linesIn, linesSeenBy, open, showLine } from './booking.ts'
+import { addPelanggan, AMINAH, book, linesIn, linesSeenBy, open, showLine } from './temu-janji-helpers.ts'
 import { adminDb, seed } from './harness.ts'
 
 beforeEach(() => seed())

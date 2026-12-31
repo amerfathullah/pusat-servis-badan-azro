@@ -41,19 +41,20 @@ export function MonthScreen({ data }: { data: DataLayer }) {
 /** Moving between months replaces the address, so that one step back always leaves the month view. */
 function ChooseMonth({ month, thisMonth }: { month: string; thisMonth: string }) {
   const navigate = useNavigate()
-  /** What is in the field while it is not yet a month, as when only a part of the year is typed. */
-  const [typed, setTyped] = useState<string | null>(null)
+  /** What is in the field while it is not yet a month, as when only a part of the year is typed. Moving on drops it. */
+  const [typed, setTyped] = useState({ month, text: month })
+  if (typed.month !== month) setTyped({ month, text: month })
   const [before, after] = [monthAfter(month, -1), monthAfter(month, 1)]
 
   function choose(next: string) {
-    setTyped(isMonth(next) ? null : next)
+    setTyped({ month, text: next })
     if (isMonth(next)) navigate(`${MONTH}/${next}`, { replace: true })
   }
 
   return (
     <>
       <div className="choose-month">
-        <Field label="Pilih bulan" type="month" value={typed ?? month} onChange={(event) => choose(event.target.value)} />
+        <Field label="Pilih bulan" type="month" value={typed.text} onChange={(event) => choose(event.target.value)} />
       </div>
       <nav className="actions" aria-label="Bulan">
         {isMonth(before) && (

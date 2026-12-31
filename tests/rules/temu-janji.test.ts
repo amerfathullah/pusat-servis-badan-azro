@@ -20,7 +20,7 @@ import {
   pelangganSeenBy,
   saved,
   servisNames,
-} from './booking.ts'
+} from './temu-janji-helpers.ts'
 import { adminDb, openApp, openAsPemilik, PEMILIK, seed, setDeviceZone, STRANGER } from './harness.ts'
 
 beforeEach(() => seed())

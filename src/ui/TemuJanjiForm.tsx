@@ -6,7 +6,6 @@ import type { ServisList } from '../data/servis.ts'
 import { MOST_SERVIS, parseTemuJanji, typedFor, type TemuJanji } from '../data/temu-janji.ts'
 import { isDate, partsOf, showDate } from '../dates.ts'
 import { showSen, toRinggit } from '../money.ts'
-import { showPhone } from '../phone.ts'
 import { Field, focusFirstWrong, tooLong, UNUSABLE_PHONE } from './Field.tsx'
 import { LoadProblemMessage } from './LoadProblemMessage.tsx'
 import { NumberTaken } from './NumberTaken.tsx'
@@ -16,6 +15,7 @@ import { useSave } from './Saves.tsx'
 import { useIsOpen } from './useIsOpen.ts'
 import { usePelangganList } from './usePelangganList.ts'
 import { useServisList } from './useServisList.ts'
+import { Who } from './Who.tsx'
 
 type Wrong = ReturnType<typeof parseTemuJanji>['wrong']
 
@@ -40,7 +40,7 @@ export function TemuJanjiForm(props: {
   const { busy, saving, problem, save } = useSave()
   const isOpen = useIsOpen()
 
-  /** The same for every try, so that a second one after a lost answer saves nothing twice. */
+  /** The same for every try, so that a second one after a lost answer saves nothing twice. A new record gets it as its id. */
   const [tryId] = useState(data.temuJanji.newId)
   const [initial] = useState(() =>
     editing
@@ -287,13 +287,6 @@ function Suggestions({ found, onChoose }: { found: Pelanggan[]; onChoose: (pelan
     </div>
   )
 }
-
-export const Who = ({ pelanggan }: { pelanggan: Pelanggan }) => (
-  <span>
-    {titleOf(pelanggan)}
-    {pelanggan.name && pelanggan.phone && ` · ${showPhone(pelanggan.phone)}`}
-  </span>
-)
 
 /** Offers the package, or says that it applies. Removing one of the four is how it ends. */
 function PakejPenuh({ chosen: { offer, pakejPenuh }, onTake }: { chosen: Priced; onTake: () => void }) {

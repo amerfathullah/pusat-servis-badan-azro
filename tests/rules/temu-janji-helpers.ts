@@ -1,7 +1,7 @@
 import type { Pelanggan, PelangganDetails } from '../../src/data/pelanggan.ts'
 import type { SaveProblem, Undo } from '../../src/data/saving.ts'
 import type { Servis } from '../../src/data/servis.ts'
-import type { NewTemuJanji, TemuJanji } from '../../src/data/temu-janji.ts'
+import type { TemuJanjiDetails, TemuJanji } from '../../src/data/temu-janji.ts'
 import { expect } from 'vitest'
 import { adminDb, openAsPemilik } from './harness.ts'
 
@@ -16,7 +16,7 @@ export const AMINAH = { ...NOBODY, name: 'Aminah Contoh', phone: '+60123456789' 
 export const BUDI = { ...NOBODY, name: 'Budi Contoh' }
 
 export const BEKAM: Servis = { id: 'bekam', name: 'Bekam', price: 5000, minutes: 60, hidden: false, canDelete: false }
-export const DETAILS: NewTemuJanji = {
+export const DETAILS: TemuJanjiDetails = {
   date: '2026-12-15',
   time: '14:30',
   pelanggan: BUDI,
@@ -33,19 +33,19 @@ export async function saved(change: Promise<{ problem: SaveProblem } | { problem
 }
 
 /** Adds a Temu Janji. The Servis list must exist, as it does once the form has been open. */
-export async function book(app: App, details: Partial<NewTemuJanji> = {}) {
+export async function book(app: App, details: Partial<TemuJanjiDetails> = {}) {
   await app.data.servis.load()
   return saved(app.data.temuJanji.add({ ...DETAILS, ...details }))
 }
 
 /** What the edit form saves for a Temu Janji when only these details were changed. */
-export function edited(temuJanji: TemuJanji, changes: Partial<NewTemuJanji>): NewTemuJanji {
+export function edited(temuJanji: TemuJanji, changes: Partial<TemuJanjiDetails>): TemuJanjiDetails {
   const { date, time, pelanggan, servis, pakejPenuh, jumlah } = temuJanji
   return { date, time, pelanggan, servis, pakejPenuh, jumlah, ...changes }
 }
 
 /** Changes some details of a Temu Janji, as the edit form does: its newest details are read first. */
-export async function edit(app: App, id: string, changes: Partial<NewTemuJanji>) {
+export async function edit(app: App, id: string, changes: Partial<TemuJanjiDetails>) {
   const problem = await app.data.temuJanji.open(id)
   if (problem) throw new Error(`the Temu Janji did not load: ${problem}`)
   return app.data.temuJanji.edit(id, edited(app.data.temuJanji.get(id)!, changes))
@@ -107,11 +107,11 @@ export async function servisNames(app: App) {
 
 /** Compares the stored count of every Pelanggan with a full recalculation, and gives the counts by name. */
 export async function countsByName() {
-  const [people, bookings, counts] = await Promise.all(
+  const [people, all, counts] = await Promise.all(
     ['pelanggan', 'temuJanji', 'kiraanPelanggan'].map(async (name) => (await adminDb.collection(name).get()).docs),
   )
   const recalculated: Record<string, number> = {}
-  for (const booking of bookings!) recalculated[booking.get('pelanggan')] = (recalculated[booking.get('pelanggan')] ?? 0) + 1
+  for (const id of all!.map((temuJanji) => temuJanji.get('pelanggan'))) recalculated[id] = (recalculated[id] ?? 0) + 1
   expect(Object.fromEntries(counts!.map((count) => [count.id, count.get('temuJanji')]))).toEqual(recalculated)
   return Object.fromEntries(people!.map((person) => [person.get('nama') ?? person.get('telefon'), recalculated[person.id] ?? 0]))
 }

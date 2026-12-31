@@ -12,7 +12,7 @@ import {
   uniqueName,
   uniqueNumber,
 } from './azro.ts'
-import { book, create, dateIn, day, entry, field, fill, form, openForm, servis, shown, title } from './booking.ts'
+import { book, create, dateIn, day, entry, field, fill, form, openForm, servis, shown, title } from './temu-janji-helpers.ts'
 
 // Every test here shares one database with the others and runs at two sizes at
 // once. Each books a Pelanggan of its own. Other tests hide Bekam and Sauna for

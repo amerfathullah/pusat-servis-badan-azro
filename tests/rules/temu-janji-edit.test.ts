@@ -20,7 +20,7 @@ import {
   pelangganSeenBy,
   saved,
   showLine,
-} from './booking.ts'
+} from './temu-janji-helpers.ts'
 import { seed } from './harness.ts'
 
 beforeEach(() => seed())
@@ -121,6 +121,22 @@ test('Undur of a move gives back the old Bilangan, also after another was added 
     '2026-12-15 17:00 #3',
     '2027-01-05 14:30 #2',
   ])
+})
+
+test('Undur of a move back gives back the Bilangan it had in the other month, and neither month gives one again', async () => {
+  const app = await open()
+  await book(app)
+  const { id } = await onlyOne(app)
+  await saved(edit(app, id, { date: '2027-01-01' }))
+  const undo = await saved(edit(app, id, { date: '2026-12-16' }))
+  expect(await linesSeenBy(app)).toEqual(['2026-12-16 14:30 #2'])
+
+  expect(await undo()).toBeNull()
+
+  expect(await linesSeenBy(app)).toEqual(['2027-01-01 14:30 #1'])
+  await book(app)
+  await book(app, { date: '2027-01-05' })
+  expect(await linesSeenBy(app)).toEqual(['2026-12-15 14:30 #3', '2027-01-01 14:30 #1', '2027-01-05 14:30 #2'])
 })
 
 test('two devices, one moving into a month and one adding to it at the same moment, get different Bilangan', async () => {

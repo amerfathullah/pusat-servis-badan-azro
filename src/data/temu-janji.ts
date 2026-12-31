@@ -35,7 +35,7 @@ export interface TemuJanji {
 }
 
 /** What is saved for a Temu Janji. The Pelanggan is an id, or the details of someone new. */
-export interface NewTemuJanji extends Omit<TemuJanji, 'id' | 'bilangan' | 'pelanggan'> {
+export interface TemuJanjiDetails extends Omit<TemuJanji, 'id' | 'bilangan' | 'pelanggan'> {
   pelanggan: string | PelangganDetails
 }
 
@@ -84,6 +84,8 @@ export function createTemuJanjiList({ db, saving, pelanggan, servis, now, onRefu
   const readMonth = new Map<string, () => Promise<DatesRead>>()
   /** Kept until the records change, because a screen needs the same list back while nothing has. */
   const months = new Map<string, { from: TemuJanji[]; list: TemuJanji[] }>()
+  /** The tries whose answer was lost, so that nobody knows yet whether they were saved. */
+  const unsure = new Set<string>()
 
   async function readDates(first: string, last = LAST_DATE): Promise<DatesRead> {
     const { docs } = await getDocsFromServer(query(records, where('tarikh', '>=', first), where('tarikh', '<=', last)))
@@ -195,7 +197,7 @@ export function createTemuJanjiList({ db, saving, pelanggan, servis, now, onRefu
     newId: () => doc(records).id,
 
     /** With the same id, a second try after a lost answer cannot save it twice. */
-    async add(details: NewTemuJanji, id = doc(records).id): Promise<SavePelangganResult> {
+    async add(details: TemuJanjiDetails, id = doc(records).id): Promise<SavePelangganResult> {
       const learn = learning()
       const record = doc(records, id)
       const who = pelanggan.forTemuJanji(details.pelanggan)
@@ -221,12 +223,13 @@ export function createTemuJanjiList({ db, saving, pelanggan, servis, now, onRefu
 
     /**
      * Gives a Temu Janji these details. It keeps its Bilangan within a month, and takes the next one of another
-     * month. With the same `newPelangganId`, a second try after a lost answer cannot add someone new twice.
+     * month. With the same `tryId`, a second try after a lost answer cannot add someone new twice, nor offer an
+     * Undur to what the first try had already saved.
      */
-    async edit(id: string, details: NewTemuJanji, newPelangganId?: string): Promise<SavePelangganResult> {
+    async edit(id: string, details: TemuJanjiDetails, tryId = doc(records).id): Promise<SavePelangganResult> {
       const learn = learning()
       const record = doc(records, id)
-      const who = pelanggan.forTemuJanji(details.pelanggan, newPelangganId)
+      const who = pelanggan.forTemuJanji(details.pelanggan, tryId)
       const result = await change(
         record,
         async (read) => {
@@ -242,6 +245,7 @@ export function createTemuJanjiList({ db, saving, pelanggan, servis, now, onRefu
           ])
           const bilangan = taken?.bilangan ?? current.bilangan
           const next = { ...current, ...toFields(details), pelanggan: who.id, bilangan }
+          if (unsure.has(tryId) && isSame(readTemuJanji(id, current), readTemuJanji(id, next))) throw new SaveError('saved-before')
           return [...whoChanges, ...servisChanges, ...(taken ? [taken.counting] : []), { record, next }]
         },
         (written) => {
@@ -249,6 +253,7 @@ export function createTemuJanjiList({ db, saving, pelanggan, servis, now, onRefu
           learn(written)
         },
       )
+      if (result.problem === 'unsure') unsure.add(tryId)
       return who.finish(result)
     },
 
@@ -306,7 +311,7 @@ export function parseTemuJanji({ date, time, pelanggan, name, phone, chosen, jum
   if (amount === null) wrong.jumlah = 'unusable'
 
   const usable = Object.keys(wrong).length === 0 && who !== null && amount !== null
-  const details: NewTemuJanji | null = usable ? { date, time, pelanggan: who, servis, pakejPenuh, jumlah: amount } : null
+  const details: TemuJanjiDetails | null = usable ? { date, time, pelanggan: who, servis, pakejPenuh, jumlah: amount } : null
   return { wrong, details }
 }
 
@@ -328,7 +333,10 @@ function readTemuJanji(id: string, data: DocumentData): TemuJanji {
   }
 }
 
-function toFields({ date, time, servis, pakejPenuh, jumlah }: NewTemuJanji) {
+/** Both come from `readTemuJanji`, which always writes the details in the same order. */
+const isSame = (a: TemuJanji, b: TemuJanji) => JSON.stringify(a) === JSON.stringify(b)
+
+function toFields({ date, time, servis, pakejPenuh, jumlah }: TemuJanjiDetails) {
   return { tarikh: date, masa: time, servis: servis.map(toCopy), pakejPenuh: pakejPenuh && toCopy(pakejPenuh), jumlah }
 }
 

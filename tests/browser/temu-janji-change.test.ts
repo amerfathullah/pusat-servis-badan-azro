@@ -5,6 +5,7 @@ import {
   button,
   deleteTemuJanjiElsewhere,
   expectLargeTargets,
+  mayBeSaved,
   nothingSaved,
   openSignedIn,
   PEMILIK,
@@ -12,7 +13,7 @@ import {
   uniqueName,
   uniqueNumber,
 } from './azro.ts'
-import { book, create, dateIn, entry, field, fill, form, monthDay, openMonth, ownMonth, servis, shown, title } from './booking.ts'
+import { book, create, dateIn, entry, field, fill, form, monthDay, openMonth, ownMonth, servis, shown, title } from './temu-janji-helpers.ts'
 
 // Like the other tests, each books a Pelanggan of its own, because all share one database.
 
@@ -168,6 +169,36 @@ test('an edit or a deletion without internet saves nothing, says so, and keeps w
   await expect(detail(page, 'Masa')).toHaveText('3:45 petang')
 })
 
+test('a move whose answer was lost is not repeated, and does not offer an Undur that would restore nothing', async ({ page }) => {
+  const name = uniqueName('Aminah')
+  const month = ownMonth(4)
+  await openSignedIn(page, PEMILIK)
+  await book(page, { time: '13:20', name })
+  await open(page, name)
+  await button(page, 'Ubah').tap()
+  await fill(page, { date: `${month}-20` })
+  // The change reaches the database, but the connection drops before the answer comes back.
+  await page.route('**/documents:commit*', async (route) => {
+    const response = await route.fetch()
+    if (response.ok()) await route.abort('connectionreset')
+    else await route.fulfill({ response })
+  })
+  await button(page, 'Simpan').tap()
+  await expect(alert(page, mayBeSaved)).toBeVisible()
+  await page.unroute('**/documents:commit*')
+
+  await button(page, 'Simpan').tap()
+
+  await expect(alert(page, 'sudah disimpan pada percubaan sebelum ini')).toBeVisible()
+  await expect(button(page, 'Undur')).toHaveCount(0)
+  await button(page, 'Kembali').tap()
+  await expect(detail(page, 'Tarikh')).toContainText(`20/03/${month.slice(0, 4)}`)
+  // A new edit is a change of its own, also when it saves the same again.
+  await button(page, 'Ubah').tap()
+  await button(page, 'Simpan').tap()
+  await expect(button(page, 'Undur')).toBeVisible()
+})
+
 test('one that was deleted on another device says so instead of offering to change it', async ({ page }) => {
   const name = uniqueName('Aminah')
   await openSignedIn(page, PEMILIK)
@@ -194,6 +225,12 @@ test('any month can be viewed, and an empty day offers to add a Temu Janji on th
   await expect(title(page, `Mac ${year}`)).toBeVisible()
   await page.getByRole('link', { name: 'Sebelumnya' }).tap()
   await expect(title(page, `Februari ${year}`)).toBeVisible()
+  // A field that was emptied follows the month again.
+  await page.getByLabel('Pilih bulan').fill('')
+  await page.getByRole('link', { name: 'Seterusnya' }).tap()
+  await expect(page.getByLabel('Pilih bulan')).toHaveValue(month)
+  await page.getByRole('link', { name: 'Sebelumnya' }).tap()
+  await expect(page.getByLabel('Pilih bulan')).toHaveValue(`${year}-02`)
   await page.getByRole('link', { name: 'Seterusnya' }).tap()
   await monthDay(page, 15).tap()
   await expect(page.getByText(`Tiada Temu Janji pada 15/03/${year}.`)).toBeVisible()
@@ -254,6 +291,13 @@ test('everything that can be tapped is at least 44px, and nothing runs off the s
   await expectLargeTargets(page)
   // The day that was tapped can be read without looking for it.
   await expect(entry(page, name)).toBeInViewport({ ratio: 1 })
+  // Seven days side by side are the tightest on the narrowest phones.
+  const size = page.viewportSize()!
+  for (const width of [320, 352]) {
+    await page.setViewportSize({ width, height: size.height })
+    await expectLargeTargets(page)
+  }
+  await page.setViewportSize(size)
 
   await open(page, name)
   await expect(button(page, 'Ubah')).toBeEnabled()

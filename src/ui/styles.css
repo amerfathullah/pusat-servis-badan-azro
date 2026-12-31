@@ -396,7 +396,7 @@ dl.date-parts {
   align-items: center;
   gap: 2px;
   height: 56px;
-  padding: 4px 0;
+  padding: 3px 0;
   border: 1px solid transparent;
   border-radius: var(--rounded-md);
   color: var(--ink-body);
@@ -407,7 +407,7 @@ dl.date-parts {
 /* Never by colour alone: today is also heavier and underlined, and the day that is open has a border. */
 .month a[aria-current='date'] span:first-child {
   color: var(--primary);
-  font-weight: 700;
+  font-weight: 500;
   text-decoration: underline;
 }
 
@@ -419,6 +419,18 @@ dl.date-parts {
 
 .month a[aria-current='page']:focus-visible {
   outline-color: var(--ink);
+}
+
+/* Seven days of 44px need nearly the whole width of the narrowest phones. */
+@media (max-width: 359px) {
+  .month {
+    margin-inline: -14px;
+  }
+
+  .weekdays,
+  .month ol {
+    gap: 0;
+  }
 }
 
 /* A day that is scrolled to stays clear of the bottom bar and the floating button. */

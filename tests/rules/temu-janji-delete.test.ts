@@ -14,7 +14,7 @@ import {
   open,
   pelangganSeenBy,
   saved,
-} from './booking.ts'
+} from './temu-janji-helpers.ts'
 import { seed } from './harness.ts'
 
 beforeEach(() => seed())

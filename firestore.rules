@@ -35,6 +35,38 @@ service cloud.firestore {
         && data.versi >= 1;
     }
 
+    function isText(value, longest) {
+      return value is string && value.trim().size() > 0 && value.size() <= longest;
+    }
+
+    // Null means it was not given, but a name or a phone number is always there.
+    function isPelanggan(data) {
+      return data.keys().hasOnly(['nama', 'telefon', 'alamat', 'catatan', 'tinjauan', 'kaliSebelum', 'versi'])
+        && (data.nama != null || data.telefon != null)
+        && (data.nama == null || isText(data.nama, 100))
+        && (data.telefon == null || (data.telefon is string && data.telefon.matches('[+][1-9][0-9]{6,14}')))
+        && (data.alamat == null || isText(data.alamat, 300))
+        && (data.catatan == null || isText(data.catatan, 1000))
+        && (data.tinjauan == null || data.tinjauan in
+          ['tiktok', 'facebook', 'whatsapp', 'kawan-keluarga', 'lalu-di-kedai', 'lain-lain'])
+        && data.kaliSebelum is int
+        && data.kaliSebelum >= 0
+        && data.kaliSebelum <= 9999
+        && data.versi is int
+        && data.versi >= 1;
+    }
+
+    // A Pelanggan and the record of their number always change together. These
+    // look at both as they will be once the whole change is saved.
+    function numberIsHeldBy(number, id) {
+      let path = /databases/$(database)/documents/nomborTelefon/$(number);
+      return existsAfter(path) && getAfter(path).data.pelanggan == id;
+    }
+    function pelangganHasNumber(id, number) {
+      let path = /databases/$(database)/documents/pelanggan/$(id);
+      return existsAfter(path) && getAfter(path).data.telefon == number;
+    }
+
     match /tetapan/utama {
       allow read: if isAllowed();
       allow create, update: if isAllowed() && isSettings(request.resource.data);
@@ -48,6 +80,32 @@ service cloud.firestore {
       // The original four and Pakej Penuh can only be hidden. Later records refer to them.
       allow delete: if isAllowed()
         && !(id in ['urutan-seluruh-badan', 'urutan-refleksologi', 'bekam', 'sauna', 'pakej-penuh']);
+    }
+
+    match /pelanggan/{id} {
+      allow read: if isAllowed();
+      allow create: if isAllowed() && isPelanggan(request.resource.data)
+        && (request.resource.data.telefon == null || numberIsHeldBy(request.resource.data.telefon, id));
+      allow update: if isAllowed() && isPelanggan(request.resource.data)
+        && request.resource.data.versi == resource.data.versi + 1
+        && (request.resource.data.telefon == null || numberIsHeldBy(request.resource.data.telefon, id))
+        && (resource.data.telefon == null || resource.data.telefon == request.resource.data.telefon
+          || !numberIsHeldBy(resource.data.telefon, id));
+      // Only Undur of an addition: nothing has changed the record since.
+      allow delete: if isAllowed() && resource.data.versi == 1
+        && (resource.data.telefon == null || !numberIsHeldBy(resource.data.telefon, id));
+    }
+
+    // Which Pelanggan has each phone number. Never changed, only taken and freed,
+    // so a number in use cannot pass to someone else.
+    match /nomborTelefon/{number} {
+      allow get: if isAllowed();
+      allow create: if isAllowed()
+        && request.resource.data.keys().hasOnly(['pelanggan', 'versi'])
+        && request.resource.data.versi is int
+        && request.resource.data.versi >= 1
+        && pelangganHasNumber(request.resource.data.pelanggan, number);
+      allow delete: if isAllowed() && !pelangganHasNumber(resource.data.pelanggan, number);
     }
   }
 }

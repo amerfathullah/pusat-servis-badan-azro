@@ -1,6 +1,6 @@
 import { collection, doc, getDocsFromServer, type DocumentData, type DocumentSnapshot, type Firestore } from 'firebase/firestore'
 import { parseRinggit } from '../money.ts'
-import { askingAnew } from './reading.ts'
+import { askingAnew, type LoadProblem } from './reading.ts'
 import { isOffline, isRefusal, SaveError, type SaveResult, type Saving } from './saving.ts'
 
 export interface Servis {
@@ -30,8 +30,6 @@ export interface ServisList {
     hidden: string[]
   }
 }
-
-export type LoadProblem = 'offline' | 'failed'
 
 export const PAKEJ_PENUH = 'pakej-penuh'
 

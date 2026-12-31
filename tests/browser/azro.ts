@@ -39,3 +39,34 @@ export async function openSignedIn(page: Page, email: string) {
 }
 
 export const tab = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name })
+
+export const nothingSaved = 'Tiada sambungan internet. Tiada apa-apa disimpan.'
+export const mayBeSaved = 'aplikasi tidak pasti sama ada perubahan ini telah disimpan'
+
+export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+/** Found by its words, because a lost connection can also stop the list from loading and say so. */
+export const alert = (page: Page, text: string) => page.getByRole('alert').filter({ hasText: text })
+export const uniqueName = (name: string) => `${name} ${crypto.randomUUID().slice(0, 8)}`
+
+/** Everything that can be tapped is at least 44px, and nothing runs off the side. */
+export async function expectLargeTargets(page: Page) {
+  // Measured all at once, because the Undur message can go away and the list can change in between.
+  const sizes = await page
+    .locator('main, .toast, dialog')
+    .locator('a, button, input, textarea')
+    .evaluateAll((elements) =>
+      elements.map((element) => {
+        const { width, height } = element.getBoundingClientRect()
+        return { target: element.textContent, width, height }
+      }),
+    )
+  expect(sizes.length).toBeGreaterThan(0)
+  expect(sizes.filter(({ width, height }) => width < 44 || height < 44)).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+}
+
+/** Saves a Pelanggan the way another device would, without this page knowing. */
+export async function addPelangganElsewhere(name: string, notes: string | null = null) {
+  const record = { nama: name, telefon: null, alamat: null, catatan: notes, tinjauan: null, kaliSebelum: 0, versi: 1 }
+  await adminDb.collection('pelanggan').add(record)
+}

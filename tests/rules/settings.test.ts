@@ -90,10 +90,10 @@ test('a save without internet fails, and nothing is saved later', async () => {
 
 test('nobody can read or write a collection without a rule', async () => {
   const app = await openAsPemilik()
-  await adminDb.doc('pelanggan/contoh').set({ nama: 'Pelanggan Contoh' })
+  await adminDb.doc('tanpa-peraturan/contoh').set({ nama: 'Contoh' })
 
-  await expect(getDoc(doc(app.db, 'pelanggan/contoh'))).rejects.toMatchObject(REFUSED)
-  await expect(setDoc(doc(app.db, 'pelanggan/baharu'), { nama: 'Contoh' })).rejects.toMatchObject(REFUSED)
+  await expect(getDoc(doc(app.db, 'tanpa-peraturan/contoh'))).rejects.toMatchObject(REFUSED)
+  await expect(setDoc(doc(app.db, 'tanpa-peraturan/baharu'), { nama: 'Contoh' })).rejects.toMatchObject(REFUSED)
 })
 
 test('the app can neither read nor change the allowed list', async () => {

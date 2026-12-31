@@ -2,6 +2,7 @@ import { FirebaseError } from 'firebase/app'
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type Auth } from 'firebase/auth'
 import { doc, getDocFromServer, type Firestore } from 'firebase/firestore'
 import type { Clock } from '../clock.ts'
+import { createPelangganList } from './pelanggan.ts'
 import { askingAnew } from './reading.ts'
 import { createSaving, isOffline, isRefusal } from './saving.ts'
 import { createServisList } from './servis.ts'
@@ -36,6 +37,7 @@ export type DataLayer = ReturnType<typeof createDataLayer>
 export function createDataLayer({ auth, db, clock }: { auth: Auth; db: Firestore; clock: Clock }) {
   const settingsRecord = doc(db, 'tetapan', 'utama')
   const saving = createSaving({ db, onRefusal: recheckAccess })
+  const pelanggan = createPelangganList({ db, saving, onRefusal: recheckAccess })
   const listeners = new Set<() => void>()
   let access: Access = { status: 'checking' }
   let signingOut = false
@@ -77,6 +79,7 @@ export function createDataLayer({ auth, db, clock }: { auth: Auth; db: Firestore
   }
 
   onAuthStateChanged(auth, (user) => {
+    pelanggan.forget()
     if (user) {
       setAccess({ status: 'checking' })
       void recheckAccess()
@@ -108,6 +111,8 @@ export function createDataLayer({ auth, db, clock }: { auth: Auth; db: Firestore
     },
 
     servis: createServisList({ db, saving, onRefusal: recheckAccess }),
+
+    pelanggan,
 
     /** Today's date in Malaysia, as 31/12/2026. */
     today: () => malaysiaDate.format(clock()),

@@ -1,17 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openSignedIn, PEMILIK, tab } from './azro.ts'
+import { alert, button, expectLargeTargets, mayBeSaved, nothingSaved, openSignedIn, PEMILIK, tab, uniqueName } from './azro.ts'
 
 // Every test here shares one database with the others and runs at two sizes at
 // once. Each works on a Servis of its own, so that none disturbs another.
 
-const nothingSaved = 'Tiada sambungan internet. Tiada apa-apa disimpan.'
-const mayBeSaved = 'aplikasi tidak pasti sama ada perubahan ini telah disimpan'
-
 const row = (page: Page, name: string) => page.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) })
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-/** Found by its words, because a lost connection can also stop the list from loading and say so. */
-const alert = (page: Page, text: string) => page.getByRole('alert').filter({ hasText: text })
-const uniqueName = (name: string) => `${name} ${crypto.randomUUID().slice(0, 8)}`
 
 async function openServis(page: Page) {
   await openSignedIn(page, PEMILIK)
@@ -201,31 +194,19 @@ test('everything that can be tapped is at least 44px, and nothing runs off the s
   const name = uniqueName('Bedak Sejuk')
   await openSignedIn(page, PEMILIK)
   await tab(page, 'Lagi').tap()
-  const targets = page.locator('main, .toast, dialog').locator('a, button, input')
-  const expectLargeTargets = async () => {
-    // Measured all at once, because the Undur message can go away and the list can change in between.
-    const sizes = await targets.evaluateAll((elements) =>
-      elements.map((element) => {
-        const { width, height } = element.getBoundingClientRect()
-        return { target: element.textContent, width, height }
-      }),
-    )
-    expect(sizes.filter(({ width, height }) => width < 44 || height < 44)).toEqual([])
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
-  }
-  await expect(targets.first()).toBeVisible()
-  await expectLargeTargets()
+  await expect(button(page, 'Log Keluar')).toBeVisible()
+  await expectLargeTargets(page)
 
   await page.getByRole('link', { name: 'Servis' }).tap()
   await add(page, name)
   await expect(button(page, 'Undur')).toBeVisible()
   await button(page, 'Tambah Servis').tap()
-  await expectLargeTargets()
+  await expectLargeTargets(page)
   await button(page, 'Kembali').tap()
 
   await button(page, `Padam ${name}`).tap()
   await expect(page.getByRole('dialog')).toBeVisible()
-  await expectLargeTargets()
+  await expectLargeTargets(page)
 })
 
 test('the Undur message does not keep the last entry out of reach', async ({ page }) => {

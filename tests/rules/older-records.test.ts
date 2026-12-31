@@ -53,3 +53,52 @@ test.each(SERVIS)('a Servis saved by $savedBy can be read and changed', async ({
     servis: [{ ...reads, name: 'Bekam (Contoh)', price: 5000, minutes: 60 }],
   })
 })
+
+const PELANGGAN = [
+  {
+    savedBy: 'the first release with Pelanggan',
+    id: 'pelanggan-lama',
+    record: {
+      nama: 'Aminah Lama (Contoh)',
+      telefon: '+60123456789',
+      alamat: '1 Jalan Contoh',
+      catatan: 'Contoh',
+      tinjauan: 'kawan-keluarga',
+      kaliSebelum: 12,
+      versi: 7,
+    },
+    number: { pelanggan: 'pelanggan-lama', versi: 2 },
+    reads: {
+      id: 'pelanggan-lama',
+      name: 'Aminah Lama (Contoh)',
+      phone: '+60123456789',
+      address: '1 Jalan Contoh',
+      notes: 'Contoh',
+      tinjauan: 'kawan-keluarga',
+      earlierVisits: 12,
+    },
+  },
+  {
+    savedBy: 'the first release with Pelanggan, with only a number',
+    id: 'nombor-sahaja',
+    record: { nama: null, telefon: '+60123456789', alamat: null, catatan: null, tinjauan: null, kaliSebelum: 0, versi: 1 },
+    number: { pelanggan: 'nombor-sahaja', versi: 1 },
+    reads: { id: 'nombor-sahaja', name: null, phone: '+60123456789', address: null, notes: null, tinjauan: null, earlierVisits: 0 },
+  },
+] as const
+
+test.each(PELANGGAN)('a Pelanggan saved by $savedBy can be read and changed', async ({ id, record, number, reads }) => {
+  await adminDb.doc(`pelanggan/${id}`).set(record)
+  await adminDb.doc(`nomborTelefon/${record.telefon}`).set(number)
+
+  const app = await openAsPemilik()
+  expect(await app.data.pelanggan.load()).toBeNull()
+  expect(app.data.pelanggan.list()).toEqual([reads])
+
+  // The old number record says who has the number, and can be freed.
+  expect(await app.data.pelanggan.add({ ...reads, name: 'Budi (Contoh)' })).toEqual({ problem: 'taken', holder: reads })
+  const changed = { ...reads, name: 'Aminah (Contoh)', phone: '+60198765432' }
+  expect(await app.data.pelanggan.edit(id, changed)).toMatchObject({ problem: null })
+  expect(app.data.pelanggan.list()).toEqual([changed])
+  expect(await app.data.pelanggan.add({ ...reads, name: 'Budi (Contoh)' })).toMatchObject({ problem: null })
+})

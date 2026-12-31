@@ -2,6 +2,8 @@ import type { ComponentType } from 'react'
 import { Link, Navigate, NavLink, Route, Routes } from 'react-router'
 import type { DataLayer, Settings } from '../data/data-layer.ts'
 import { CalendarIcon, MoreIcon, PeopleIcon, WalletIcon } from './icons.tsx'
+import { PelangganRecord } from './PelangganRecord.tsx'
+import { PelangganScreen } from './PelangganScreen.tsx'
 import { SavesProvider } from './Saves.tsx'
 import { ServisScreen } from './ServisScreen.tsx'
 import { useToday } from './useToday.ts'
@@ -14,7 +16,7 @@ interface AreaProps {
 
 const AREAS: { path: string; label: string; Icon: ComponentType; Body: ComponentType<AreaProps> }[] = [
   { path: '/hari-ini', label: 'Hari Ini', Icon: CalendarIcon, Body: HariIni },
-  { path: '/pelanggan', label: 'Pelanggan', Icon: PeopleIcon, Body: Pelanggan },
+  { path: '/pelanggan', label: 'Pelanggan', Icon: PeopleIcon, Body: PelangganScreen },
   { path: '/kewangan', label: 'Kewangan', Icon: WalletIcon, Body: Kewangan },
   { path: '/lagi', label: 'Lagi', Icon: MoreIcon, Body: Lagi },
 ]
@@ -49,6 +51,7 @@ export function Areas(props: AreaProps) {
               }
             />
           ))}
+          <Route path="/pelanggan/:id" element={<PelangganRecord data={props.data} />} />
           <Route path="/lagi/servis" element={<ServisScreen data={props.data} />} />
           <Route path="*" element={<Navigate to="/hari-ini" replace />} />
         </Routes>
@@ -59,10 +62,6 @@ export function Areas(props: AreaProps) {
 
 function HariIni({ data }: AreaProps) {
   return <p>Tiada Temu Janji pada {useToday(data)}.</p>
-}
-
-function Pelanggan() {
-  return <p>Belum ada Pelanggan.</p>
 }
 
 function Kewangan() {

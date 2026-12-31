@@ -1,3 +1,6 @@
+/** Why a list or record could not be loaded. */
+export type LoadProblem = 'offline' | 'failed'
+
 /**
  * Makes every call ask the database anew. Firebase lets a read join one of the
  * same records that is still under way, and that answer may be older than the

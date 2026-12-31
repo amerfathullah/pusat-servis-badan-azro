@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test'
-import { openAsPemilik, PEMILIK, tab } from './azro.ts'
+import { openSignedIn, PEMILIK, tab } from './azro.ts'
 
 const AREAS = ['Hari Ini', 'Pelanggan', 'Kewangan', 'Lagi']
 
 test('the Pemilik signs in, lands on Hari Ini and moves between all four areas', async ({ page }) => {
-  await openAsPemilik(page, PEMILIK)
+  await openSignedIn(page, PEMILIK)
 
   for (const area of [...AREAS.slice(1), AREAS[0]!]) {
     await tab(page, area).tap()
@@ -14,7 +14,7 @@ test('the Pemilik signs in, lands on Hari Ini and moves between all four areas',
 })
 
 test('reloading and going back keep the Pemilik in the right area', async ({ page }) => {
-  await openAsPemilik(page, PEMILIK)
+  await openSignedIn(page, PEMILIK)
   await tab(page, 'Pelanggan').tap()
   await tab(page, 'Kewangan').tap()
 
@@ -26,7 +26,7 @@ test('reloading and going back keep the Pemilik in the right area', async ({ pag
 })
 
 test('the tabs sit at the bottom on a phone and at the top on a tablet', async ({ page, isMobile }) => {
-  await openAsPemilik(page, PEMILIK)
+  await openSignedIn(page, PEMILIK)
   const heading = (await page.getByRole('heading', { level: 1 }).boundingBox())!
   await expect(page.getByRole('navigation')).toHaveCount(1)
 
@@ -41,7 +41,7 @@ test('the tabs sit at the bottom on a phone and at the top on a tablet', async (
 
 test('on a phone only the active tab has a filled icon above its label', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'the tablet rail marks the active tab with an underline')
-  await openAsPemilik(page, PEMILIK)
+  await openSignedIn(page, PEMILIK)
   await tab(page, 'Pelanggan').tap()
   await expect(tab(page, 'Pelanggan')).toHaveAttribute('aria-current', 'page')
 
@@ -56,7 +56,7 @@ test('on a phone only the active tab has a filled icon above its label', async (
 })
 
 test('Hari Ini shows the date in Malaysia', async ({ page }) => {
-  await openAsPemilik(page, PEMILIK)
+  await openSignedIn(page, PEMILIK)
   await tab(page, 'Lagi').tap()
 
   await page.clock.setFixedTime('2026-12-31T16:00:00Z')

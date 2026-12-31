@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { openApp, PEMILIK, seed, STRANGER } from './harness.ts'
+import { openApp, openAsPemilik, PEMILIK, seed, STRANGER } from './harness.ts'
 
 beforeEach(() => seed())
 
@@ -36,9 +36,7 @@ test('the app asks for sign-in when nobody is signed in', async () => {
 })
 
 test('an account removed from the allowed list loses access while the app is open', async () => {
-  const app = await openApp()
-  await app.googleSignIn(PEMILIK)
-  await app.waitForAccess('allowed')
+  const app = await openAsPemilik()
 
   await seed([])
   await app.data.recheckAccess()
@@ -47,9 +45,7 @@ test('an account removed from the allowed list loses access while the app is ope
 })
 
 test('checking again does not forget that access was lost', async () => {
-  const app = await openApp()
-  await app.googleSignIn(PEMILIK)
-  await app.waitForAccess('allowed')
+  const app = await openAsPemilik()
   await seed([])
 
   await Promise.all([app.data.recheckAccess(), app.data.recheckAccess()])
@@ -58,10 +54,19 @@ test('checking again does not forget that access was lost', async () => {
   expect(app.data.access()).toEqual({ status: 'refused', email: PEMILIK, lost: true })
 })
 
+test('losing internet does not hide that access was lost', async () => {
+  const app = await openAsPemilik()
+  await seed([])
+  await app.data.recheckAccess()
+
+  await app.connection.cut()
+  await app.data.recheckAccess()
+
+  expect(app.data.access()).toEqual({ status: 'refused', email: PEMILIK, lost: true })
+})
+
 test('Log Keluar signs out', async () => {
-  const app = await openApp()
-  await app.googleSignIn(PEMILIK)
-  await app.waitForAccess('allowed')
+  const app = await openAsPemilik()
 
   await app.data.signOut()
 
@@ -69,9 +74,7 @@ test('Log Keluar signs out', async () => {
 })
 
 test('a session that ends without Log Keluar is reported as ended', async () => {
-  const app = await openApp()
-  await app.googleSignIn(PEMILIK)
-  await app.waitForAccess('allowed')
+  const app = await openAsPemilik()
 
   await app.auth.signOut()
 
@@ -92,9 +95,7 @@ test('opening without internet is reported as offline, then recovers', async () 
 })
 
 test('losing internet does not take an allowed account out of the app', async () => {
-  const app = await openApp()
-  await app.googleSignIn(PEMILIK)
-  await app.waitForAccess('allowed')
+  const app = await openAsPemilik()
 
   await app.connection.cut()
   await app.data.recheckAccess()

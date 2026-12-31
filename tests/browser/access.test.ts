@@ -1,15 +1,15 @@
 import { expect, test } from '@playwright/test'
-import { allow, disallow, openAsPemilik, PEMILIK, signIn, tab } from './azro.ts'
+import { allow, disallow, openSignedIn, PEMILIK, signIn, tab } from './azro.ts'
 
 test('Lagi shows the business name from the database', async ({ page }) => {
-  await openAsPemilik(page, PEMILIK)
+  await openSignedIn(page, PEMILIK)
   await tab(page, 'Lagi').tap()
 
   await expect(page.getByText('Pusat Servis Contoh (Ujian)')).toBeVisible()
 })
 
 test('the Pemilik stays signed in until Log Keluar', async ({ page }) => {
-  await openAsPemilik(page, PEMILIK)
+  await openSignedIn(page, PEMILIK)
   await page.goto('/lagi')
   await page.getByRole('button', { name: 'Log Keluar' }).tap()
   await expect(page.getByRole('button', { name: 'Log masuk dengan Google' })).toBeVisible()
@@ -34,7 +34,7 @@ test('an account that is not allowed sees a message, no data and a way out', asy
 test('losing access while the app is open explains it and offers sign-in again', async ({ page }, { project }) => {
   const email = `hilang.akses.${project.name}@example.com`
   await allow(email)
-  await openAsPemilik(page, email)
+  await openSignedIn(page, email)
   await tab(page, 'Lagi').tap()
   await tab(page, 'Kewangan').tap()
 

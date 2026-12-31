@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openAsPemilik, PEMILIK } from './azro.ts'
+import { openSignedIn, PEMILIK } from './azro.ts'
 
 test('the app can be installed with the Azro icon and opens without browser bars', async ({ page }) => {
   await page.goto('/')
@@ -21,7 +21,7 @@ test('the app can be installed with the Azro icon and opens without browser bars
 })
 
 test('opening without internet explains the problem instead of a blank screen', async ({ page, context }) => {
-  await openAsPemilik(page, PEMILIK)
+  await openSignedIn(page, PEMILIK)
   await page.evaluate(() => navigator.serviceWorker.ready)
   await context.setOffline(true)
 

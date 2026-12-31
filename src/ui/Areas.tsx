@@ -1,26 +1,32 @@
-import type { ReactNode } from 'react'
+import type { ComponentType } from 'react'
 import { Navigate, NavLink, Route, Routes } from 'react-router'
 import type { DataLayer, Settings } from '../data/data-layer.ts'
 import { CalendarIcon, MoreIcon, PeopleIcon, WalletIcon } from './icons.tsx'
 import { useToday } from './useToday.ts'
 
-const TABS = [
-  { path: '/hari-ini', label: 'Hari Ini', Icon: CalendarIcon },
-  { path: '/pelanggan', label: 'Pelanggan', Icon: PeopleIcon },
-  { path: '/kewangan', label: 'Kewangan', Icon: WalletIcon },
-  { path: '/lagi', label: 'Lagi', Icon: MoreIcon },
+interface AreaProps {
+  data: DataLayer
+  settings: Settings
+  onSignOut: () => void
+}
+
+const AREAS: { path: string; label: string; Icon: ComponentType; Body: ComponentType<AreaProps> }[] = [
+  { path: '/hari-ini', label: 'Hari Ini', Icon: CalendarIcon, Body: HariIni },
+  { path: '/pelanggan', label: 'Pelanggan', Icon: PeopleIcon, Body: Pelanggan },
+  { path: '/kewangan', label: 'Kewangan', Icon: WalletIcon, Body: Kewangan },
+  { path: '/lagi', label: 'Lagi', Icon: MoreIcon, Body: Lagi },
 ]
 
-export function Areas({ data, settings, onSignOut }: { data: DataLayer; settings: Settings; onSignOut: () => void }) {
+export function Areas(props: AreaProps) {
   return (
-    <div className="shell">
+    <>
       <header className="nav-bar">
         <img src="/ikon/ikon-192.png" alt="" width="40" height="40" />
         <span>Azro</span>
       </header>
       {/* One set of tabs: the stylesheet puts it at the bottom on a phone and at the top from 768px. */}
       <nav className="tabs" aria-label="Menu utama">
-        {TABS.map(({ path, label, Icon }) => (
+        {AREAS.map(({ path, label, Icon }) => (
           <NavLink key={path} to={path} className="tab">
             <Icon />
             <span>{label}</span>
@@ -29,37 +35,40 @@ export function Areas({ data, settings, onSignOut }: { data: DataLayer; settings
       </nav>
       <main className="content">
         <Routes>
-          <Route path="/hari-ini" element={<HariIni data={data} />} />
-          <Route path="/pelanggan" element={<Area title="Pelanggan">Belum ada Pelanggan.</Area>} />
-          <Route
-            path="/kewangan"
-            element={<Area title="Kewangan">Belum ada Wang Masuk atau Wang Keluar.</Area>}
-          />
-          <Route path="/lagi" element={<Lagi settings={settings} onSignOut={onSignOut} />} />
+          {AREAS.map(({ path, label, Body }) => (
+            <Route
+              key={path}
+              path={path}
+              element={
+                <>
+                  <h1>{label}</h1>
+                  <Body {...props} />
+                </>
+              }
+            />
+          ))}
           <Route path="*" element={<Navigate to="/hari-ini" replace />} />
         </Routes>
       </main>
-    </div>
-  )
-}
-
-function Area({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <>
-      <h1>{title}</h1>
-      <p>{children}</p>
     </>
   )
 }
 
-function HariIni({ data }: { data: DataLayer }) {
-  return <Area title="Hari Ini">Tiada Temu Janji pada {useToday(data)}.</Area>
+function HariIni({ data }: AreaProps) {
+  return <p>Tiada Temu Janji pada {useToday(data)}.</p>
 }
 
-function Lagi({ settings, onSignOut }: { settings: Settings; onSignOut: () => void }) {
+function Pelanggan() {
+  return <p>Belum ada Pelanggan.</p>
+}
+
+function Kewangan() {
+  return <p>Belum ada Wang Masuk atau Wang Keluar.</p>
+}
+
+function Lagi({ settings, onSignOut }: AreaProps) {
   return (
     <>
-      <h1>Lagi</h1>
       <dl>
         <dt>Nama perniagaan</dt>
         <dd>{settings.businessName ?? 'Belum ditetapkan'}</dd>

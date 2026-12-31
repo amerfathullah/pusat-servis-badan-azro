@@ -26,7 +26,7 @@ export async function signIn(page: Page, email: string) {
   await closed
 }
 
-export async function openAsPemilik(page: Page, email: string) {
+export async function openSignedIn(page: Page, email: string) {
   await page.goto('/')
   await signIn(page, email)
   await expect(page.getByRole('heading', { level: 1, name: 'Hari Ini' })).toBeVisible()

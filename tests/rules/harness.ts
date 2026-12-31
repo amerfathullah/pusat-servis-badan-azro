@@ -38,6 +38,14 @@ afterEach(async () => {
   for (const cleanUp of cleanUps.splice(0).reverse()) await cleanUp()
 })
 
+/** An installed copy with the Pemilik signed in. */
+export async function openAsPemilik() {
+  const app = await openApp()
+  await app.googleSignIn(PEMILIK)
+  await app.waitForAccess('allowed')
+  return app
+}
+
 /** One installed copy of the app on one device. */
 export async function openApp({ clock = () => new Date() }: { clock?: Clock } = {}) {
   const connection = await openConnection()

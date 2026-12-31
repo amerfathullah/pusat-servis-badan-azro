@@ -1,6 +1,6 @@
 import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore'
 import { beforeEach, expect, test } from 'vitest'
-import { adminDb, openApp, PEMILIK, seed, STRANGER } from './harness.ts'
+import { adminDb, openApp, openAsPemilik, PEMILIK, seed, STRANGER } from './harness.ts'
 
 const REFUSED = { code: 'permission-denied' }
 
@@ -12,13 +12,6 @@ async function businessNameSeenBy(app: Awaited<ReturnType<typeof openApp>>) {
   return access.status === 'allowed' ? access.settings.businessName : access.status
 }
 
-async function openAsPemilik() {
-  const app = await openApp()
-  await app.googleSignIn(PEMILIK)
-  await app.waitForAccess('allowed')
-  return app
-}
-
 test('an allowed account saves the business name for every device', async () => {
   const phone = await openAsPemilik()
   const tablet = await openAsPemilik()
@@ -26,6 +19,13 @@ test('an allowed account saves the business name for every device', async () => 
   await phone.data.saveBusinessName('Pusat Servis Baharu')
 
   expect(await businessNameSeenBy(tablet)).toBe('Pusat Servis Baharu')
+})
+
+test('a read is refused when signed out', async () => {
+  const app = await openApp()
+  await app.waitForAccess('signed-out')
+
+  await expect(getDoc(doc(app.db, 'tetapan/utama'))).rejects.toMatchObject(REFUSED)
 })
 
 test('a save is refused when signed out', async () => {

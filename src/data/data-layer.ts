@@ -35,6 +35,7 @@ export function createDataLayer({ auth, db, clock }: { auth: Auth; db: Firestore
   const listeners = new Set<() => void>()
   let access: Access = { status: 'checking' }
   let signingOut = false
+  let latestCheck = 0
 
   function setAccess(next: Access) {
     access = next
@@ -50,14 +51,15 @@ export function createDataLayer({ auth, db, clock }: { auth: Auth; db: Firestore
   async function recheckAccess() {
     const user = auth.currentUser
     if (!user) return
+    const check = ++latestCheck
     let next: Access
     try {
       next = { status: 'allowed', settings: await readSettings() }
     } catch (error) {
       next = accessAfter(error, user.email ?? '')
     }
-    // The person may have signed out, or changed account, while we waited.
-    if (auth.currentUser === user) setAccess(next)
+    // Meanwhile the person may have signed out or changed account, or a newer check may have started.
+    if (auth.currentUser === user && check === latestCheck) setAccess(next)
   }
 
   /**
@@ -76,10 +78,12 @@ export function createDataLayer({ auth, db, clock }: { auth: Auth; db: Firestore
   }
 
   function accessAfter(error: unknown, email: string): Access {
-    const wasAllowed = access.status === 'allowed'
-    const wasLost = access.status === 'refused' && access.lost
-    if (isRefusal(error)) return { status: 'refused', email, lost: wasAllowed || wasLost }
-    if (wasAllowed) return access
+    if (isRefusal(error)) {
+      const wasLost = access.status === 'refused' && access.lost
+      return { status: 'refused', email, lost: access.status === 'allowed' || wasLost }
+    }
+    // Without an answer from the database, the last answer still stands.
+    if (access.status === 'allowed' || access.status === 'refused') return access
     return { status: isOffline(error) ? 'offline' : 'failed' }
   }
 

@@ -5,6 +5,12 @@ on:
   push:
     branches: [main]
 
+# Runs of the same pull request, or of main, finish in order. Otherwise slow
+# checks could let an older version overwrite a newer release.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -74,9 +80,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: live
-    concurrency:
-      group: live-site
-      cancel-in-progress: false
     env:
       FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
       VITE_FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}

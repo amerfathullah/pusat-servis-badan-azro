@@ -1,0 +1,23 @@
+version: 2
+
+# One pull request a month for everything. Urgent security updates may still arrive on their own.
+multi-ecosystem-groups:
+  monthly:
+    schedule:
+      interval: monthly
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    patterns: ['*']
+    multi-ecosystem-group: monthly
+    ignore:
+      # Version 16 needs Java 25 for the emulators; this project uses Java 21.
+      # This also stops security updates that would move to version 16.
+      - dependency-name: firebase-tools
+        versions: ['>=16']
+
+  - package-ecosystem: github-actions
+    directory: /
+    patterns: ['*']
+    multi-ecosystem-group: monthly

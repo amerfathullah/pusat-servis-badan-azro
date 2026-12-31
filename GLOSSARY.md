@@ -49,11 +49,11 @@ _Avoid_: Visit, outcall
 ### Services and money
 
 **Servis**:
-A treatment offered at a list price: Urutan Seluruh Badan, Urutan Refleksologi, Bekam or Sauna.
+A treatment the **Pemilik** offers at a list price. The list starts with Urutan Seluruh Badan, Urutan Refleksologi, Bekam and Sauna, and can change.
 _Avoid_: Product, item
 
 **Pakej Penuh**:
-All four **Servis** for one **Pelanggan** in one **Temu Janji**, at a single promotional price.
+The four original **Servis** for one **Pelanggan** in one **Temu Janji**, at a single promotional price. A **Servis** added later is never part of it.
 _Avoid_: Membership, prepaid package
 
 **Jumlah**:

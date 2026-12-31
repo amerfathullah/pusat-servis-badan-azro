@@ -103,12 +103,14 @@ service cloud.firestore {
         && data.masa is string
         && data.masa.matches('([01][0-9]|2[0-3]):[0-5][0-9]')
         && data.bilangan is int
+        && data.bilangan >= 1
         && data.pelanggan is string
         && areServisCopies(data.servis)
         && (data.pakejPenuh == null || isServisCopy(data.pakejPenuh))
         && data.jumlah is int
         && data.jumlah >= 0
-        && data.versi == 1;
+        && data.versi is int
+        && data.versi >= 1;
     }
 
     // A new Temu Janji raises its month's counter, and takes the number it then shows.
@@ -119,6 +121,13 @@ service cloud.firestore {
         && (!exists(counter) || get(counter).data.terakhir < data.bilangan);
     }
 
+    // A Temu Janji that moves to another month, or that Undur puts back, holds a number that the month's
+    // counter has reached. Rules cannot search for another one with the same number: the app sees to that.
+    function hasGivenBilangan(data) {
+      let counter = /databases/$(database)/documents/bilanganBulan/$(data.tarikh[0:7]);
+      return existsAfter(counter) && data.bilangan <= getAfter(counter).data.terakhir;
+    }
+
     // The number of Temu Janji a Pelanggan has, before this change and after it.
     function countBefore(id) {
       let path = /databases/$(database)/documents/kiraanPelanggan/$(id);
@@ -127,6 +136,14 @@ service cloud.firestore {
     function countAfter(id) {
       let path = /databases/$(database)/documents/kiraanPelanggan/$(id);
       return existsAfter(path) ? getAfter(path).data.temuJanji : 0;
+    }
+
+    // Each count changes together with the Temu Janji it counts.
+    function isCountedFor(id) {
+      return existsAfter(/databases/$(database)/documents/pelanggan/$(id)) && countAfter(id) == countBefore(id) + 1;
+    }
+    function isNoLongerCountedFor(id) {
+      return countAfter(id) == countBefore(id) - 1;
     }
 
     match /tetapan/utama {
@@ -186,7 +203,8 @@ service cloud.firestore {
       allow create: if isAllowed()
         && request.resource.data.keys().hasOnly(['temuJanji', 'versi'])
         && request.resource.data.temuJanji == 1
-        && request.resource.data.versi == 1
+        && request.resource.data.versi is int
+        && request.resource.data.versi >= 1
         && existsAfter(/databases/$(database)/documents/pelanggan/$(id));
       allow update: if isAllowed()
         && request.resource.data.keys().hasOnly(['temuJanji', 'versi'])
@@ -199,13 +217,21 @@ service cloud.firestore {
 
     match /temuJanji/{id} {
       allow read: if isAllowed();
+      // Undur of a deletion gives a higher version than the record had, so never the first.
       allow create: if isAllowed() && isTemuJanji(request.resource.data)
-        && existsAfter(/databases/$(database)/documents/pelanggan/$(request.resource.data.pelanggan))
-        && countAfter(request.resource.data.pelanggan) == countBefore(request.resource.data.pelanggan) + 1
-        && takesNextBilangan(request.resource.data);
-      // Only Undur of an addition: nothing has changed the record since.
-      allow delete: if isAllowed() && resource.data.versi == 1
-        && countAfter(resource.data.pelanggan) == countBefore(resource.data.pelanggan) - 1;
+        && isCountedFor(request.resource.data.pelanggan)
+        && (request.resource.data.versi == 1
+          ? takesNextBilangan(request.resource.data)
+          : hasGivenBilangan(request.resource.data));
+      allow update: if isAllowed() && isTemuJanji(request.resource.data)
+        && request.resource.data.versi == resource.data.versi + 1
+        && (request.resource.data.tarikh[0:7] == resource.data.tarikh[0:7]
+          ? request.resource.data.bilangan == resource.data.bilangan
+          : hasGivenBilangan(request.resource.data))
+        && (request.resource.data.pelanggan == resource.data.pelanggan
+          ? countAfter(resource.data.pelanggan) == countBefore(resource.data.pelanggan)
+          : isCountedFor(request.resource.data.pelanggan) && isNoLongerCountedFor(resource.data.pelanggan));
+      allow delete: if isAllowed() && isNoLongerCountedFor(resource.data.pelanggan);
     }
 
     // The last Bilangan given in each month, named as 2026-12. It only ever goes

@@ -31,6 +31,23 @@ export function isDate(text: string): boolean {
   return !Number.isNaN(midnight.getTime()) && midnight.toISOString().startsWith(text)
 }
 
+/** Whether this is a month of this century, as 2026-12. */
+export const isMonth = (text: string) => /^20\d\d-(0[1-9]|1[0-2])$/.test(text)
+
+/** The month that many `months` after this one, or before it when negative. */
+export const monthAfter = (month: string, months: number) => shift(`${month}-01`, months, 0).slice(0, 7)
+
+/** Every date in a month, in order. */
+export function datesIn(month: string): string[] {
+  const last = Number(shift(`${month}-01`, 1, -1).slice(8))
+  return Array.from({ length: last }, (_, day) => `${month}-${String(day + 1).padStart(2, '0')}`)
+}
+
+function shift(date: string, months: number, days: number) {
+  const [year = 0, month = 0, day] = date.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1 + months, day! + days)).toISOString().slice(0, 10)
+}
+
 export const isTime = (text: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(text)
 
 /** 2026-12-31 as 31/12/2026. */
@@ -46,6 +63,21 @@ export function showTime(time: string): string {
 const inWords = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('ms', { ...options, timeZone: 'UTC' })
 const monthInWords = inWords({ month: 'long' })
 const weekdayInWords = inWords({ weekday: 'long' })
+const monthAndYearInWords = inWords({ month: 'long', year: 'numeric' })
+
+/** 2026-12 as Disember 2026. */
+export const showMonth = (month: string) => monthAndYearInWords.format(new Date(`${month}-01T00:00:00Z`))
+
+/** Isnin first, short enough for the heading of a column. 1 January 2024 was one. */
+export const WEEKDAYS = datesIn('2024-01')
+  .slice(0, 7)
+  .map((date) => inWords({ weekday: 'short' }).format(new Date(`${date}T00:00:00Z`)))
+
+/** The column of a date under those headings, from 1. */
+export const columnOf = (date: string) => ((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7) + 1
+
+/** 2026-12-31 as Khamis. */
+export const showWeekday = (date: string) => weekdayInWords.format(new Date(`${date}T00:00:00Z`))
 
 /** The year, month and day of a date, in the words the Pemilik uses. */
 export function partsOf(date: string): { year: string; month: string; day: string } {

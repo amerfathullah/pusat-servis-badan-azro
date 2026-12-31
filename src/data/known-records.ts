@@ -6,6 +6,22 @@ interface Question {
   askedAt: number
 }
 
+/** Some of the records, such as those of one month, that the database is asked about together. */
+export interface Part<T> {
+  name: string
+  covers: (value: T) => boolean
+}
+
+interface Known<T> {
+  /** Null once the record is gone, undefined when it left the part it was in: moved, or gone. */
+  value: T | null | undefined
+  version: number
+  learntAt: number
+}
+
+/** The name of the part that holds every record. */
+const ALL = ''
+
 /**
  * Keeps records in memory, so that a list is read from the database once and
  * then follows the changes made on this device. Answers can arrive late or out
@@ -13,15 +29,15 @@ interface Question {
  */
 export function createKnownRecords<T>({ read, order }: { read: (id: string, data: DocumentData) => T; order: (a: T, b: T) => number }) {
   const listeners = new Set<() => void>()
-  /** A null value means the record is known to be gone. */
-  let records = new Map<string, { value: T | null; version: number; learntAt: number }>()
+  let records = new Map<string, Known<T>>()
   let time = 0
-  let complete = false
-  let list: T[] | null = null
+  /** The names of the parts that were read. */
+  let partsRead = new Set<string>()
+  let list: T[] = []
 
   function announce() {
-    const values = [...records.values()].map(({ value }) => value).filter((value) => value !== null)
-    list = complete ? values.sort(order) : null
+    const values = [...records.values()].map(({ value }) => value).filter((value) => value !== null && value !== undefined)
+    list = values.sort(order)
     listeners.forEach((listener) => listener())
   }
 
@@ -33,7 +49,24 @@ export function createKnownRecords<T>({ read, order }: { read: (id: string, data
   function isOlder(question: Question, id: string, data: DocumentData | null) {
     const known = records.get(id)
     if (!known) return false
-    return data && known.value !== null ? data.versi < known.version : known.learntAt > question.askedAt
+    // A record only leaves a part by changing, so the version it had there is out of date. That it is gone is news.
+    if (known.value === undefined) return data !== null && data.versi <= known.version
+    if (!data || known.value === null) return known.learntAt > question.askedAt
+    return data.versi < known.version
+  }
+
+  /** Takes in an answer that names every record of a part. What it leaves out is `missing` from there. */
+  function learnList(question: Question, { name, covers }: Part<T>, answer: Map<string, DocumentData>, missing: null | undefined) {
+    if (question.about !== records) return
+    for (const [id, data] of answer) {
+      if (!isOlder(question, id, data)) learn(id, data)
+    }
+    for (const [id, { value, version }] of records) {
+      if (value === null || value === undefined || answer.has(id) || !covers(value) || isOlder(question, id, null)) continue
+      records.set(id, { value: missing, version, learntAt: ++time })
+    }
+    partsRead.add(name)
+    announce()
   }
 
   return {
@@ -44,24 +77,21 @@ export function createKnownRecords<T>({ read, order }: { read: (id: string, data
       }
     },
 
-    /** Every record in order, or null until all of them have been read. */
-    list: () => list,
+    /** Every known record in order, or null until all those of the named part, or simply all, have been read. */
+    list: (part = ALL) => (partsRead.has(part) ? list : null),
 
-    /** Null when the record is gone, undefined when nothing is known about it. */
+    /** Null when the record is gone, undefined when it has to be asked for. */
     get: (id: string): T | null | undefined => records.get(id)?.value,
 
     ask: (): Question => ({ about: records, askedAt: ++time }),
 
     /** The database answered with every record there is. */
-    learnAll(question: Question, answer: Map<string, DocumentData>) {
-      if (question.about !== records) return
-      for (const id of new Set([...records.keys(), ...answer.keys()])) {
-        const data = answer.get(id) ?? null
-        if (!isOlder(question, id, data)) learn(id, data)
-      }
-      complete = true
-      announce()
-    },
+    learnAll: (question: Question, answer: Map<string, DocumentData>) =>
+      learnList(question, { name: ALL, covers: () => true }, answer, null),
+
+    /** The database answered with every record of one part. It says nothing about any other. */
+    learnPart: (question: Question, part: Part<T>, answer: Map<string, DocumentData>) =>
+      learnList(question, part, answer, undefined),
 
     /** The database answered about one record. */
     learnOne(question: Question, id: string, data: DocumentData | null) {
@@ -80,7 +110,7 @@ export function createKnownRecords<T>({ read, order }: { read: (id: string, data
     /** Drops everything, including answers still on their way. */
     forget() {
       records = new Map()
-      complete = false
+      partsRead = new Set()
       announce()
     },
   }

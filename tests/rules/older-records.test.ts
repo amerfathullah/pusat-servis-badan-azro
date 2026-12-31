@@ -198,3 +198,27 @@ test.each(TEMU_JANJI)('a Temu Janji saved by $savedBy can be read, and the next 
   expect(app.data.temuJanji.list()).toEqual([reads])
   expect(await app.data.servis.remove('servis-lama')).toEqual({ problem: 'servis-used' })
 })
+
+test.each(TEMU_JANJI)('a Temu Janji saved by $savedBy can be edited, moved and deleted, and each undone', async ({ id, record, reads }) => {
+  await adminDb.doc(`temuJanji/${id}`).set(record)
+  for (const [path, beside] of Object.entries(BESIDE_TEMU_JANJI)) await adminDb.doc(path).set(beside)
+
+  const app = await openAsPemilik({ clock: () => new Date('2026-12-15T04:00:00Z') })
+  expect(await app.data.temuJanji.open(id)).toBeNull()
+  const { date, servis, pakejPenuh, jumlah, pelanggan } = reads
+  const same = { date, time: '10:00', servis, pakejPenuh, jumlah, pelanggan }
+  expect(await app.data.temuJanji.edit(id, same)).toMatchObject({ problem: null })
+  expect(app.data.temuJanji.get(id)).toEqual({ ...reads, time: '10:00' })
+
+  const someoneNew = { name: 'Budi (Contoh)', phone: null, address: null, notes: null, tinjauan: null, earlierVisits: 0 }
+  const moved = await app.data.temuJanji.edit(id, { ...same, date: '2027-01-01', pelanggan: someoneNew })
+  expect(app.data.temuJanji.get(id)).toMatchObject({ date: '2027-01-01', bilangan: 1 })
+  if (moved.problem !== null) throw new Error(`not saved: ${moved.problem}`)
+  expect(await moved.undo()).toBeNull()
+
+  const removed = await app.data.temuJanji.remove(id)
+  expect(app.data.temuJanji.get(id)).toBeNull()
+  if (removed.problem !== null) throw new Error(`not saved: ${removed.problem}`)
+  expect(await removed.undo()).toBeNull()
+  expect(app.data.temuJanji.get(id)).toEqual({ ...reads, time: '10:00' })
+})

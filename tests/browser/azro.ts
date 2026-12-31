@@ -73,6 +73,13 @@ export async function addPelangganElsewhere(name: string, notes: string | null =
   if (phone) await adminDb.doc(`nomborTelefon/${phone}`).set({ pelanggan: id, versi: 1 })
 }
 
+/** Deletes the Temu Janji of a Pelanggan the way another device would, without this page knowing. */
+export async function deleteTemuJanjiElsewhere(name: string) {
+  const { docs: people } = await adminDb.collection('pelanggan').where('nama', '==', name).get()
+  const { docs } = await adminDb.collection('temuJanji').where('pelanggan', '==', people[0]!.id).get()
+  await adminDb.batch().delete(docs[0]!.ref).delete(adminDb.doc(`kiraanPelanggan/${people[0]!.id}`)).commit()
+}
+
 /** An invented mobile number, as 012-345 6789. */
 export function uniqueNumber() {
   const digits = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10_000_000).padStart(7, '0')

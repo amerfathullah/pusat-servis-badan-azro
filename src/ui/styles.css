@@ -101,6 +101,14 @@ p {
   color: var(--primary-deep);
 }
 
+/* The same as a button, for moving to another screen. */
+a.button-outline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+}
+
 /* The one control that follows the page. */
 .button-floating {
   position: fixed;
@@ -348,6 +356,86 @@ dl.date-parts {
 
 .day .records {
   margin-top: 0;
+}
+
+.text-link + .day {
+  margin-top: 16px;
+}
+
+/* A month: one column for each day of the week */
+
+.choose-month {
+  max-width: 240px;
+}
+
+.month {
+  max-width: 480px;
+  margin: 24px 0;
+}
+
+.weekdays,
+.month ol {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.weekdays {
+  color: var(--ink-meta);
+  font-size: 14px;
+  line-height: 21px;
+  text-align: center;
+}
+
+.month a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  height: 56px;
+  padding: 3px 0;
+  border: 1px solid transparent;
+  border-radius: var(--rounded-md);
+  color: var(--ink-body);
+  line-height: 21px;
+  text-decoration: none;
+}
+
+/* Never by colour alone: today is also heavier and underlined, and the day that is open has a border. */
+.month a[aria-current='date'] span:first-child {
+  color: var(--primary);
+  font-weight: 500;
+  text-decoration: underline;
+}
+
+.month a[aria-current='page'] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.month a[aria-current='page']:focus-visible {
+  outline-color: var(--ink);
+}
+
+/* Seven days of 44px need nearly the whole width of the narrowest phones. */
+@media (max-width: 359px) {
+  .month {
+    margin-inline: -14px;
+  }
+
+  .weekdays,
+  .month ol {
+    gap: 0;
+  }
+}
+
+/* A day that is scrolled to stays clear of the bottom bar and the floating button. */
+.month + .day {
+  scroll-margin-bottom: calc(32px + var(--floating) + var(--bottom-bar));
 }
 
 /* Over the page: Undur and delete confirmation */

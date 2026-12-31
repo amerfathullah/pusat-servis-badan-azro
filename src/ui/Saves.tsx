@@ -11,6 +11,7 @@ const TELLS_OF_CHANGES: SaveProblem[] = [
   'saved-before',
   'servis-gone',
   'pelanggan-gone',
+  'undo-pelanggan-gone',
   'servis-used',
   'pelanggan-used',
 ]

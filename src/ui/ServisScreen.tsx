@@ -10,10 +10,11 @@ import {
   type ServisDetails,
   type ServisList,
 } from '../data/servis.ts'
-import { showSen, toRinggit } from '../money.ts'
+import { toRinggit } from '../money.ts'
 import { ConfirmDialog } from './ConfirmDialog.tsx'
 import { Field } from './Field.tsx'
 import { LoadProblemMessage } from './LoadProblemMessage.tsx'
+import { priceAndTime } from './priceAndTime.ts'
 import { SaveProblemMessage } from './SaveProblemMessage.tsx'
 import { useSave } from './Saves.tsx'
 import { useServisList } from './useServisList.ts'
@@ -124,7 +125,7 @@ function Entry(props: {
     <li>
       <h2>{name}</h2>
       <p>
-        {showSen(servis.price)} · {servis.minutes} minit {hidden && <span className="badge">Tersembunyi</span>}
+        {priceAndTime(servis)} {hidden && <span className="badge">Tersembunyi</span>}
       </p>
       {props.unavailable && <p className="meta-note">{props.unavailable}</p>}
       <SaveProblemMessage problem={problem} />

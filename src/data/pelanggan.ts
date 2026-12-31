@@ -53,7 +53,8 @@ export type SavePelangganResult = SaveResult | { problem: 'taken'; holder: Pelan
 /** What a change does to the records of one Pelanggan. It is saved alone, or together with other records. */
 interface PelangganPart {
   id: string
-  plan: (read: ReadRecord) => Promise<RecordChange[]>
+  /** `from` is the id of the Pelanggan that a Temu Janji is taken from, when it already had one. */
+  plan: (read: ReadRecord, from?: string) => Promise<RecordChange[]>
   onWritten: (written: WrittenRecord[]) => void
   /** Turns the outcome of the save into what the screen needs, and reads the record again where it may have changed. */
   finish: (result: SaveResult) => SavePelangganResult
@@ -134,12 +135,13 @@ export function createPelangganList({ db, saving, onRefusal }: { db: Firestore; 
   }
 
   /** Adds a Pelanggan, whose Undur refuses once a Temu Janji other than their first `booked` ones uses them. */
-  function adding(details: PelangganDetails, booked: 0 | 1): PelangganPart {
-    const record = doc(records)
+  function adding(details: PelangganDetails, booked: 0 | 1, id = doc(records).id): PelangganPart {
+    const record = doc(records, id)
     const part = writing(record, details, true)
     return {
       ...part,
-      async plan(read) {
+      async plan(read, from) {
+        if (await read(record)) throw new SaveError('saved-before')
         const changes = await part.plan(read)
         const count: RecordChange = {
           record: doc(counts, record.id),
@@ -149,7 +151,7 @@ export function createPelangganList({ db, saving, onRefusal }: { db: Firestore; 
             return null
           },
         }
-        return [...changes, count]
+        return [...changes, count, ...(from === undefined ? [] : await planLeaving(read, from))]
       },
     }
   }
@@ -193,18 +195,39 @@ export function createPelangganList({ db, saving, onRefusal }: { db: Firestore; 
     }
   }
 
-  /** Counts one more Temu Janji for a Pelanggan who is already in the list. */
+  /** Counts one Temu Janji less for a Pelanggan, who must still exist for Undur to give it back. */
+  async function planLeaving(read: ReadRecord, id: string): Promise<RecordChange[]> {
+    const [record, count] = [doc(records, id), doc(counts, id)]
+    const [pelanggan, current] = await Promise.all([read(record), read(count)])
+    return [
+      {
+        record,
+        next: pelanggan,
+        undo(current) {
+          if (!current) throw new SaveError('undo-pelanggan-gone')
+          return current
+        },
+      },
+      { record: count, next: moreBy(-1, current), undo: (current) => moreBy(1, current) },
+    ]
+  }
+
+  /** Counts one more Temu Janji for a Pelanggan who is already in the list, unless it was theirs before. */
   function reusing(id: string): PelangganPart {
     const question = known.ask()
     let found: DocumentData | null = null
     return {
       id,
-      async plan(read) {
+      async plan(read, from) {
         const count = doc(counts, id)
         const [pelanggan, current] = await Promise.all([read(doc(records, id)), read(count)])
         found = pelanggan
         if (!found) throw new SaveError('pelanggan-gone')
-        return [{ record: count, next: moreBy(1, current), undo: (current) => moreBy(-1, current) }]
+        if (from === id) return []
+        return [
+          { record: count, next: moreBy(1, current), undo: (current) => moreBy(-1, current) },
+          ...(from === undefined ? [] : await planLeaving(read, from)),
+        ]
       },
       onWritten: () => known.learnOne(question, id, found),
       finish(result) {
@@ -243,9 +266,14 @@ export function createPelangganList({ db, saving, onRefusal }: { db: Firestore; 
     open,
     add: (details: PelangganDetails) => save(adding(details, 0)),
     edit: (id: string, details: PelangganDetails) => save(writing(doc(records, id), details, false)),
-    /** The part of saving a new Temu Janji that concerns its Pelanggan: someone in the list by id, or someone new. */
-    forTemuJanji: (who: string | PelangganDetails) =>
-      typeof who === 'string' ? reusing(who) : adding(who, 1),
+    /**
+     * The part of saving a Temu Janji that concerns its Pelanggan: someone in the list by id, or someone new.
+     * Someone new gets the id `newId`, so that a second try after a lost answer cannot add them twice.
+     */
+    forTemuJanji: (who: string | PelangganDetails, newId?: string) =>
+      typeof who === 'string' ? reusing(who) : adding(who, 1, newId),
+    /** The part of deleting a Temu Janji that concerns its Pelanggan, who stays in the list. */
+    planLeaving,
     /** For when another person may use this device next. */
     forget() {
       readingAll = null

@@ -4,8 +4,11 @@ import { createKnownRecords } from '../../src/data/known-records.ts'
 // An answer to the whole list can take seconds, while the Pemilik goes on
 // saving. The emulator always answers in order, so the order is set here.
 
+const openEmpty = () =>
+  createKnownRecords({ read: (_id, { nama }): string => nama, order: (a, b) => a.localeCompare(b) })
+
 function openList() {
-  const known = createKnownRecords({ read: (_id, { nama }): string => nama, order: (a, b) => a.localeCompare(b) })
+  const known = openEmpty()
   const records = { a: { nama: 'Aminah', versi: 1 }, b: { nama: 'Budi', versi: 1 } }
   const answer = new Map(Object.entries(records))
   known.learnAll(known.ask(), answer)
@@ -54,4 +57,91 @@ test('an answer that arrives after everything was dropped is dropped too', () =>
 
   expect(known.list()).toBeNull()
   expect(known.get('a')).toBeUndefined()
+})
+
+// A part of the list, such as one month. Here it is the names that start with a letter.
+const startingWith = (letter: string) => ({ name: letter, covers: (name: string) => name.startsWith(letter) })
+const answerOf = (records: Record<string, { nama: string; versi: number }>) => new Map(Object.entries(records))
+
+test('an answer about one part says nothing about the rest', () => {
+  const known = openEmpty()
+  known.learnPart(known.ask(), startingWith('A'), answerOf({ a: { nama: 'Aminah', versi: 1 }, ani: { nama: 'Ani', versi: 1 } }))
+  expect(known.list('A')).toEqual(['Aminah', 'Ani'])
+  // Nobody has asked about these yet, so they are not known to be none.
+  expect(known.list('B')).toBeNull()
+  expect(known.list()).toBeNull()
+
+  known.learnPart(known.ask(), startingWith('B'), answerOf({ b: { nama: 'Budi', versi: 1 } }))
+  expect(known.list('B')).toEqual(['Aminah', 'Ani', 'Budi'])
+
+  known.learnPart(known.ask(), startingWith('A'), answerOf({ a: { nama: 'Aminah', versi: 1 } }))
+  expect(known.list('A')).toEqual(['Aminah', 'Budi'])
+})
+
+test('a record that left one part on another device is found in its new one, whichever answer comes first', () => {
+  const moved = answerOf({ a: { nama: 'Budi', versi: 2 } })
+  for (const oldPartFirst of [true, false]) {
+    const known = openEmpty()
+    known.learnPart(known.ask(), startingWith('A'), answerOf({ a: { nama: 'Aminah', versi: 1 } }))
+    const [oldPart, newPart] = [known.ask(), known.ask()]
+
+    if (oldPartFirst) {
+      known.learnPart(oldPart, startingWith('A'), answerOf({}))
+      expect(known.list('A')).toEqual([])
+      // It may have been deleted or moved. Only asking about it tells.
+      expect(known.get('a')).toBeUndefined()
+      known.learnPart(newPart, startingWith('B'), moved)
+    } else {
+      known.learnPart(newPart, startingWith('B'), moved)
+      known.learnPart(oldPart, startingWith('A'), answerOf({}))
+    }
+
+    expect(known.list('A')).toEqual(['Budi'])
+  }
+})
+
+test('a slow answer does not bring back a record to the part it has left', () => {
+  const known = openEmpty()
+  const before = answerOf({ a: { nama: 'Aminah', versi: 1 } })
+  known.learnPart(known.ask(), startingWith('A'), before)
+  const slow = known.ask()
+  known.learnPart(known.ask(), startingWith('A'), answerOf({}))
+
+  known.learnPart(slow, startingWith('A'), before)
+
+  expect(known.list('A')).toEqual([])
+})
+
+test('a slow answer about a part does not undo a move that was made here', () => {
+  const known = openEmpty()
+  const before = answerOf({ a: { nama: 'Aminah', versi: 1 } })
+  known.learnPart(known.ask(), startingWith('A'), before)
+  const [oldPart, newPart] = [known.ask(), known.ask()]
+  known.learnWritten(known.ask(), 'a', { nama: 'Budi', versi: 2 })
+
+  known.learnPart(oldPart, startingWith('A'), before)
+  known.learnPart(newPart, startingWith('B'), answerOf({}))
+
+  expect(known.list('B')).toEqual(['Budi'])
+})
+
+test('which parts were read is dropped together with everything else', () => {
+  const known = openEmpty()
+  const slow = known.ask()
+  known.learnPart(known.ask(), startingWith('A'), answerOf({ a: { nama: 'Aminah', versi: 1 } }))
+  known.forget()
+  known.learnPart(slow, startingWith('A'), answerOf({}))
+
+  expect(known.list('A')).toBeNull()
+})
+
+test('a record that was asked for is known to be gone, also when an answer about its part arrives meanwhile', () => {
+  const known = openEmpty()
+  known.learnPart(known.ask(), startingWith('A'), answerOf({ a: { nama: 'Aminah', versi: 1 } }))
+  const [part, one] = [known.ask(), known.ask()]
+
+  known.learnPart(part, startingWith('A'), answerOf({}))
+  known.learnOne(one, 'a', null)
+
+  expect(known.get('a')).toBeNull()
 })

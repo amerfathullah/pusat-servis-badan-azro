@@ -113,7 +113,7 @@ export function createServisList({ db, saving, onRefusal }: { db: Firestore; sav
       })
     },
 
-    /** The part of saving a new Temu Janji that concerns its Servis. Those that could be deleted no longer can. */
+    /** The part of saving a Temu Janji that concerns the Servis added to it. Those that could be deleted no longer can. */
     async planForTemuJanji(read: ReadRecord, ids: string[]): Promise<RecordChange[]> {
       const changes = ids
         .filter((id) => !STARTING_LIST.has(id))

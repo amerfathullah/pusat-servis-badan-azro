@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link, useParams } from 'react-router'
 import type { DataLayer } from '../data/data-layer.ts'
 import { TINJAUAN, titleOf, type Pelanggan } from '../data/pelanggan.ts'
-import type { LoadProblem } from '../data/reading.ts'
 import { showPhone } from '../phone.ts'
+import { Detail } from './Detail.tsx'
 import { LoadProblemMessage } from './LoadProblemMessage.tsx'
 import { PelangganForm } from './PelangganForm.tsx'
-import { useOnReturn } from './useOnReturn.ts'
+import { useNewestDetails } from './useNewestDetails.ts'
 
 /** One Pelanggan's details, where the Pemilik changes them. */
 export function PelangganRecord({ data }: { data: DataLayer }) {
@@ -24,7 +24,7 @@ export function PelangganRecord({ data }: { data: DataLayer }) {
 
 function Details({ data, id }: { data: DataLayer; id: string }) {
   const pelanggan = useSyncExternalStore(data.pelanggan.subscribe, () => data.pelanggan.get(id))
-  const { problem, checked, check } = useNewestDetails(data, id)
+  const { problem, checked, check } = useNewestDetails(data.pelanggan, id)
   /** Kept as it was when the form opened, so that what is typed stays even if the record goes away. */
   const [editing, setEditing] = useState<Pelanggan | null>(null)
   const shown = pelanggan ?? editing
@@ -65,39 +65,4 @@ function Details({ data, id }: { data: DataLayer; id: string }) {
       )}
     </>
   )
-}
-
-function Detail({ label, value }: { label: string; value: string | null }) {
-  return (
-    <>
-      <dt>{label}</dt>
-      <dd>{value ?? 'Belum diisi'}</dd>
-    </>
-  )
-}
-
-/**
- * Reads this one record on opening and on return, because the list may be hours
- * old. Until it is `checked`, an edit could undo a change from another device.
- */
-function useNewestDetails(data: DataLayer, id: string) {
-  const [problem, setProblem] = useState<LoadProblem | null>(null)
-  const [checked, setChecked] = useState(false)
-
-  const read = useCallback(
-    () =>
-      void data.pelanggan.open(id).then((problem) => {
-        setProblem(problem)
-        setChecked(problem === null)
-      }),
-    [data, id],
-  )
-  const check = useCallback(() => {
-    setChecked(false)
-    read()
-  }, [read])
-
-  useEffect(read, [read])
-  useOnReturn(check)
-  return { problem, checked, check }
 }

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import {
   addPelangganElsewhere,
   alert,
@@ -12,45 +12,11 @@ import {
   uniqueName,
   uniqueNumber,
 } from './azro.ts'
+import { book, create, dateIn, day, entry, field, fill, form, openForm, servis, shown, title } from './booking.ts'
 
 // Every test here shares one database with the others and runs at two sizes at
 // once. Each books a Pelanggan of its own. Other tests hide Bekam and Sauna for
 // a moment, so these use the two Urutan where they can.
-
-const entry = (page: Page, text: string) => page.getByRole('listitem').filter({ hasText: text })
-const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true })
-const form = (page: Page) => page.getByRole('form', { name: 'Tambah Temu Janji' })
-const create = (page: Page) => page.getByRole('link', { name: 'Tambah Temu Janji' })
-const field = (page: Page, label: string) => form(page).getByLabel(label, { exact: true })
-const servis = (page: Page, name: string) => form(page).getByRole('group', { name: 'Servis' }).getByRole('button', { name })
-const day = (page: Page, name: 'Hari ini' | 'Akan datang') => page.getByRole('region', { name })
-
-/** A date in Malaysia, some days from now, as 2026-12-31. */
-function dateIn(days: number) {
-  return new Date(Date.now() + (days * 24 + 8) * 3_600_000).toISOString().slice(0, 10)
-}
-const shown = (date: string) => date.split('-').reverse().join('/')
-
-async function openForm(page: Page) {
-  await openSignedIn(page, PEMILIK)
-  await create(page).tap()
-  await expect(servis(page, 'Urutan Refleksologi')).toBeVisible()
-}
-
-async function fill(page: Page, values: { date?: string; time?: string; name?: string; phone?: string }) {
-  if (values.date !== undefined) await field(page, 'Tarikh').fill(values.date)
-  if (values.time !== undefined) await field(page, 'Masa').fill(values.time)
-  if (values.name !== undefined) await field(page, 'Nama').fill(values.name)
-  if (values.phone !== undefined) await field(page, 'Nombor telefon').fill(values.phone)
-}
-
-async function book(page: Page, values: { date?: string; time: string; name: string }) {
-  await create(page).tap()
-  await fill(page, values)
-  await servis(page, 'Urutan Refleksologi').tap()
-  await button(page, 'Simpan').tap()
-  await expect(title(page, 'Hari Ini')).toBeVisible()
-}
 
 test('the Pemilik adds a Temu Janji and sees it on Hari Ini, also after reopening', async ({ page }) => {
   const name = uniqueName('Aminah')

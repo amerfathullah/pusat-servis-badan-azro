@@ -1,67 +1,29 @@
-import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, writeBatch, type DocumentData } from 'firebase/firestore'
+import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch, type DocumentData } from 'firebase/firestore'
 import { beforeEach, expect, test, vi } from 'vitest'
-import type { Pelanggan, PelangganDetails } from '../../src/data/pelanggan.ts'
-import type { SaveProblem, Undo } from '../../src/data/saving.ts'
 import type { Servis } from '../../src/data/servis.ts'
-import { byDay, MOST_SERVIS, type NewTemuJanji } from '../../src/data/temu-janji.ts'
+import { byDay, MOST_SERVIS } from '../../src/data/temu-janji.ts'
+import {
+  addPelanggan,
+  addServis,
+  AMINAH,
+  BEDAK,
+  BEKAM,
+  book,
+  BUDI,
+  DETAILS,
+  edit,
+  linesSeenBy,
+  listSeenBy,
+  NOBODY,
+  onlyOne,
+  open,
+  pelangganSeenBy,
+  saved,
+  servisNames,
+} from './booking.ts'
 import { adminDb, openApp, openAsPemilik, PEMILIK, seed, setDeviceZone, STRANGER } from './harness.ts'
 
-type App = Awaited<ReturnType<typeof openAsPemilik>>
-
 beforeEach(() => seed())
-
-/** Noon on 15 December 2026 in Malaysia. */
-const NOON = new Date('2026-12-15T04:00:00Z')
-const open = (now = NOON) => openAsPemilik({ clock: () => now })
-
-const NOBODY: PelangganDetails = { name: null, phone: null, address: null, notes: null, tinjauan: null, earlierVisits: 0 }
-const AMINAH = { ...NOBODY, name: 'Aminah Contoh', phone: '+60123456789' }
-const BUDI = { ...NOBODY, name: 'Budi Contoh' }
-
-const BEKAM: Servis = { id: 'bekam', name: 'Bekam', price: 5000, minutes: 60, hidden: false, canDelete: false }
-const DETAILS: NewTemuJanji = {
-  date: '2026-12-15',
-  time: '14:30',
-  pelanggan: BUDI,
-  servis: [BEKAM],
-  pakejPenuh: null,
-  jumlah: 5000,
-}
-
-/** Makes a change that must succeed, and gives back its Undur. */
-async function saved(change: Promise<{ problem: SaveProblem } | { problem: null; undo: Undo }>) {
-  const result = await change
-  if (result.problem !== null) throw new Error(`not saved: ${result.problem}`)
-  return result.undo
-}
-
-/** Adds a Temu Janji. The Servis list must exist, as it does once the form has been open. */
-async function book(app: App, details: Partial<NewTemuJanji> = {}) {
-  await app.data.servis.load()
-  return saved(app.data.temuJanji.add({ ...DETAILS, ...details }))
-}
-
-/** Every Temu Janji from today onwards in the database now. */
-async function listSeenBy(app: App) {
-  const problem = await app.data.temuJanji.load()
-  if (problem) throw new Error(`the list did not load: ${problem}`)
-  return app.data.temuJanji.list()!
-}
-
-/** The list as short lines, so a test reads like the screen. */
-const linesSeenBy = async (app: App) => (await listSeenBy(app)).map(({ date, time, bilangan }) => `${date} ${time} #${bilangan}`)
-
-async function pelangganSeenBy(app: App): Promise<Pelanggan[]> {
-  const problem = await app.data.pelanggan.reload()
-  if (problem) throw new Error(`the list did not load: ${problem}`)
-  return app.data.pelanggan.list()!
-}
-
-async function addPelanggan(app: App, details: PelangganDetails) {
-  const undo = await saved(app.data.pelanggan.add(details))
-  const { id } = (await pelangganSeenBy(app)).find(({ name, phone }) => name === details.name && phone === details.phone)!
-  return { id, undo }
-}
 
 test('a Temu Janji is seen on another device with everything that was entered', async () => {
   const phone = await open()
@@ -174,9 +136,8 @@ test('a later Temu Janji in the same month and for the same Pelanggan does not s
 test('Undur refuses when the Temu Janji has changed since', async () => {
   const app = await open()
   const undo = await book(app)
-  const [added] = await listSeenBy(app)
-  // Nothing in the app changes one yet, so this stands in for a later release on another device.
-  await adminDb.doc(`temuJanji/${added!.id}`).update({ masa: '15:00', versi: 2 })
+  const { id } = await onlyOne(app)
+  await saved(edit(await open(), id, { time: '15:00' }))
 
   expect(await undo()).toBe('changed')
 
@@ -326,22 +287,6 @@ test('a Temu Janji for a Pelanggan who is taken away at the same moment saves no
   expect(await onPhone).toEqual({ problem: 'pelanggan-gone' })
   expect(await listSeenBy(phone)).toEqual([])
 })
-
-const BEDAK = { name: 'Bedak Sejuk', price: 3050, minutes: 30 }
-
-/** Adds a Servis that could be deleted, and gives it back as the list shows it. */
-async function addServis(app: App) {
-  await app.data.servis.load()
-  const undo = await saved(app.data.servis.add(BEDAK))
-  const list = await app.data.servis.load()
-  if (list.problem) throw new Error(`the list did not load: ${list.problem}`)
-  return { servis: list.servis.find(({ name }) => name === BEDAK.name)!, undo }
-}
-
-async function servisNames(app: App) {
-  const list = await app.data.servis.load()
-  return list.problem === null ? list.servis.map(({ name }) => name) : list.problem
-}
 
 test('a used Servis cannot be deleted, by Padam or by Undur, even once the Temu Janji is undone', async () => {
   const app = await open()
@@ -509,13 +454,20 @@ async function expectClosed(app: Awaited<ReturnType<typeof openApp>>) {
   await expect(setDoc(doc(db, 'servisDigunakan/baharu'), { versi: 1 })).rejects.toMatchObject(REFUSED)
   const removal = writeBatch(db).delete(doc(db, 'temuJanji/ada')).delete(doc(db, 'kiraanPelanggan/budi'))
   await expect(removal.commit()).rejects.toMatchObject(REFUSED)
-  expect(await app.data.temuJanji.load()).toBe('failed')
-  expect(await app.data.temuJanji.add(DETAILS)).toEqual({ problem: 'failed' })
+  await expect(updateDoc(doc(db, 'temuJanji/ada'), { masa: '16:00', versi: 2 })).rejects.toMatchObject(REFUSED)
+  const { load, loadMonth, open, add, edit, remove } = app.data.temuJanji
+  expect(await load()).toBe('failed')
+  expect(await loadMonth('2026-12')).toBe('failed')
+  expect(await open('ada')).toBe('failed')
+  expect(await add(DETAILS)).toEqual({ problem: 'failed' })
+  expect(await edit('ada', DETAILS)).toEqual({ problem: 'failed' })
+  expect(await remove('ada')).toEqual({ problem: 'failed' })
 }
 
 test('every Temu Janji is closed when signed out and to an account that is not allowed', async () => {
   const pemilik = await open()
   await adminDb.doc('pelanggan/aminah').set(PERSON)
+  await adminDb.doc('pelanggan/budi').set({ ...PERSON, nama: 'Budi' })
   await adminDb.doc('temuJanji/ada').set({ ...RECORD, pelanggan: 'budi' })
   await adminDb.doc('bilanganBulan/2026-11').set({ terakhir: 1, versi: 1 })
   await adminDb.doc('kiraanPelanggan/budi').set({ temuJanji: 1, versi: 1 })
@@ -530,8 +482,10 @@ test('every Temu Janji is closed when signed out and to an account that is not a
   await stranger.waitForAccess('refused')
   await expectClosed(stranger)
 
-  // The same change by the Pemilik is accepted, so it was only refused for who asked.
+  // The same changes by the Pemilik are accepted, so they were only refused for who asked.
   await saveAll(pemilik, RECORD)
+  await updateDoc(doc(pemilik.db, 'temuJanji/ada'), { masa: '16:00', versi: 2 })
+  await saved(pemilik.data.temuJanji.remove('ada'))
 })
 
 test('a refused save tells the open app that access was lost', async () => {
@@ -602,19 +556,93 @@ test('a counter only goes up by one, and is never deleted', async () => {
   await expect(deleteDoc(counter)).rejects.toMatchObject(REFUSED)
 })
 
-test('a Temu Janji cannot be changed, and is only deleted unchanged and together with its count', async () => {
+/** Changes the Temu Janji that `saveAll` saved, the way the app does, without its checks. */
+function changeAll(app: Awaited<ReturnType<typeof openApp>>, record: DocumentData, others: Record<string, DocumentData | null> = {}) {
+  const batch = writeBatch(app.db).set(doc(app.db, 'temuJanji/baharu'), record)
+  for (const [path, data] of Object.entries(others)) {
+    if (data) batch.set(doc(app.db, path), data)
+    else batch.delete(doc(app.db, path))
+  }
+  return batch.commit()
+}
+
+const CHANGED = { ...RECORD, masa: '16:00', versi: 2 }
+
+test.each([
+  ...(Object.keys(RECORD) as (keyof typeof RECORD)[]).map((field) => {
+    return [`no ${field}`, Object.fromEntries(Object.entries(CHANGED).filter(([key]) => key !== field))] as const
+  }),
+  ['the version it already had', { ...CHANGED, versi: 1 }],
+  ['a version that skips one', { ...CHANGED, versi: 3 }],
+  ['a date that does not exist', { ...CHANGED, tarikh: '2026-12-32' }],
+  ['a time that does not exist', { ...CHANGED, masa: '24:00' }],
+  ['no Servis chosen', { ...CHANGED, servis: [] }],
+  ['eleven Servis', { ...CHANGED, servis: Array(11).fill(COPY) }],
+  ['a badly formed tenth Servis', { ...CHANGED, servis: [...Array(9).fill(COPY), { ...COPY, harga: 0 }] }],
+  ['a badly formed Pakej Penuh', { ...CHANGED, pakejPenuh: { ...COPY, harga: '150' } }],
+  ['a negative Jumlah', { ...CHANGED, jumlah: -1 }],
+  ['an unknown field', { ...CHANGED, catatan: 'Contoh' }],
+  ['another Bilangan in the same month', { ...CHANGED, bilangan: 2 }],
+] as const)('an edit that leaves a Temu Janji with %s is refused', async (_name, record) => {
   const app = await open()
   await adminDb.doc('pelanggan/aminah').set(PERSON)
   await saveAll(app, RECORD)
-  const record = doc(app.db, 'temuJanji/baharu')
-  const removal = () => writeBatch(app.db).delete(record).delete(doc(app.db, 'kiraanPelanggan/aminah')).commit()
+  await adminDb.doc('bilanganBulan/2026-12').set({ terakhir: 2, versi: 2 })
 
-  await expect(setDoc(record, { ...RECORD, jumlah: 1, versi: 2 })).rejects.toMatchObject(REFUSED)
+  await expect(changeAll(app, record)).rejects.toMatchObject(REFUSED)
+  await changeAll(app, CHANGED)
+})
+
+test('a move is only accepted with a number that the counter of its new month has reached', async () => {
+  const app = await open()
+  await adminDb.doc('pelanggan/aminah').set(PERSON)
+  await saveAll(app, RECORD)
+  const moved = { ...RECORD, tarikh: '2027-01-01', versi: 2 }
+
+  await expect(changeAll(app, moved)).rejects.toMatchObject(REFUSED)
+  const counter = { 'bilanganBulan/2027-01': { terakhir: 1, versi: 1 } }
+  for (const bilangan of [0, 2, '1', 1.5]) {
+    await expect(changeAll(app, { ...moved, bilangan }, counter)).rejects.toMatchObject(REFUSED)
+  }
+  await changeAll(app, moved, counter)
+})
+
+test('changing the Pelanggan is only accepted for someone who exists, and with both counts', async () => {
+  const app = await open()
+  await adminDb.doc('pelanggan/aminah').set(PERSON)
+  await adminDb.doc('pelanggan/budi').set({ ...PERSON, nama: 'Budi' })
+  await saveAll(app, RECORD)
+  const given = { ...RECORD, pelanggan: 'budi', versi: 2 }
+  const [less, more] = [{ 'kiraanPelanggan/aminah': null }, { 'kiraanPelanggan/budi': { temuJanji: 1, versi: 1 } }]
+
+  await expect(changeAll(app, given)).rejects.toMatchObject(REFUSED)
+  await expect(changeAll(app, given, less)).rejects.toMatchObject(REFUSED)
+  await expect(changeAll(app, given, more)).rejects.toMatchObject(REFUSED)
+  await expect(changeAll(app, { ...given, pelanggan: 'tiada' }, less)).rejects.toMatchObject(REFUSED)
+  // Neither count may change when the Pelanggan does not.
+  await expect(changeAll(app, CHANGED, less)).rejects.toMatchObject(REFUSED)
+  await expect(changeAll(app, CHANGED, { 'kiraanPelanggan/aminah': { temuJanji: 2, versi: 2 } })).rejects.toMatchObject(REFUSED)
+  await changeAll(app, given, { ...less, ...more })
+})
+
+test('a Temu Janji is only deleted together with its count, and only comes back with a number already given', async () => {
+  const app = await open()
+  await adminDb.doc('pelanggan/aminah').set(PERSON)
+  await saveAll(app, RECORD)
+  await changeAll(app, CHANGED)
+  const [record, count] = [doc(app.db, 'temuJanji/baharu'), doc(app.db, 'kiraanPelanggan/aminah')]
   await expect(deleteDoc(record)).rejects.toMatchObject(REFUSED)
-  await adminDb.doc('temuJanji/baharu').update({ versi: 2 })
-  await expect(removal()).rejects.toMatchObject(REFUSED)
-  await adminDb.doc('temuJanji/baharu').update({ versi: 1 })
-  await removal()
+  await writeBatch(app.db).delete(record).delete(count).commit()
+
+  const back = { ...CHANGED, versi: 3 }
+  const counted = { 'kiraanPelanggan/aminah': { temuJanji: 1, versi: 2 } }
+  await expect(changeAll(app, back)).rejects.toMatchObject(REFUSED)
+  await expect(changeAll(app, { ...back, bilangan: 2 }, counted)).rejects.toMatchObject(REFUSED)
+  await expect(changeAll(app, { ...back, tarikh: '2027-01-01' }, counted)).rejects.toMatchObject(REFUSED)
+  await expect(changeAll(app, { ...back, jumlah: -1 }, counted)).rejects.toMatchObject(REFUSED)
+  // As a new one it would have to take the next number.
+  await expect(changeAll(app, { ...back, versi: 1 }, counted)).rejects.toMatchObject(REFUSED)
+  await changeAll(app, back, counted)
 })
 
 test('a Pelanggan with a Temu Janji and a Servis that was booked cannot be deleted', async () => {

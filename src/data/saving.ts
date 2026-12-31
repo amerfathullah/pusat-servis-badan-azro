@@ -23,6 +23,8 @@ export type SaveProblem =
   /** A Servis or the Pelanggan chosen for a Temu Janji no longer exists. */
   | 'servis-gone'
   | 'pelanggan-gone'
+  /** Undur only: the Pelanggan who would get the Temu Janji back no longer exists. */
+  | 'undo-pelanggan-gone'
   /** A Temu Janji uses the Servis or the Pelanggan, so it cannot be taken away. */
   | 'servis-used'
   | 'pelanggan-used'

@@ -1,15 +1,22 @@
-import { collection, doc, getDocsFromServer, query, where, type DocumentData, type Firestore } from 'firebase/firestore'
+import {
+  collection,
+  doc,
+  getDocFromServer,
+  getDocsFromServer,
+  query,
+  where,
+  type DocumentData,
+  type DocumentReference,
+  type Firestore,
+} from 'firebase/firestore'
 import { isDate, isTime, monthOf } from '../dates.ts'
-import { parseJumlah } from '../money.ts'
+import { parseJumlah, toRinggit } from '../money.ts'
 import { createKnownRecords } from './known-records.ts'
 import { parsePelanggan, type Pelanggan, type PelangganDetails, type PelangganList, type SavePelangganResult } from './pelanggan.ts'
-import type { Priced } from './pricing.ts'
+import { choiceOf, totalOf, type BookedServis, type Choice, type Priced } from './pricing.ts'
 import { askingAnew, loadProblemAfter, type LoadProblem } from './reading.ts'
-import { SaveError, type Saving } from './saving.ts'
-import type { Servis, ServisRecords } from './servis.ts'
-
-/** A Servis as it was when it was booked. Later changes to the Servis list never reach it. */
-export type BookedServis = Pick<Servis, 'id' | 'name' | 'price' | 'minutes'>
+import { SaveError, type ReadRecord, type RecordChange, type SaveProblem, type SaveResult, type Saving, type WrittenRecord } from './saving.ts'
+import type { ServisRecords } from './servis.ts'
 
 export interface TemuJanji {
   id: string
@@ -27,7 +34,7 @@ export interface TemuJanji {
   jumlah: number
 }
 
-/** What is saved for a new Temu Janji. The Pelanggan is an id, or the details of someone new. */
+/** What is saved for a Temu Janji. The Pelanggan is an id, or the details of someone new. */
 export interface NewTemuJanji extends Omit<TemuJanji, 'id' | 'bilangan' | 'pelanggan'> {
   pelanggan: string | PelangganDetails
 }
@@ -48,6 +55,17 @@ export interface TypedTemuJanji {
 /** The most Servis in one Temu Janji. firestore.rules has the same limit. */
 export const MOST_SERVIS = 10
 
+/** What the database answered about the dates from `first` to `last`. */
+interface DatesRead {
+  first: string
+  last: string
+  found: Map<string, DocumentData>
+}
+
+const FROM_TODAY = 'from today'
+/** The last date that can be saved. */
+const LAST_DATE = '2099-12-31'
+
 export function createTemuJanjiList({ db, saving, pelanggan, servis, now, onRefusal }: {
   db: Firestore
   saving: Saving
@@ -60,71 +78,214 @@ export function createTemuJanjiList({ db, saving, pelanggan, servis, now, onRefu
   /** One record for each month, named as 2026-12, that holds the last Bilangan given. */
   const counters = collection(db, 'bilanganBulan')
   const known = createKnownRecords({ read: readTemuJanji, order: inTimeOrder })
-  // Never the earlier days: the free plan limits how many records are read in a day.
-  const readFromToday = askingAnew(() => getDocsFromServer(query(records, where('tarikh', '>=', now().date))))
+  // Never the whole history: the free plan limits how many records are read in a day.
+  const readFromToday = askingAnew(() => readDates(now().date))
+  /** One reader for each month that was viewed. */
+  const readMonth = new Map<string, () => Promise<DatesRead>>()
+  /** Kept until the records change, because a screen needs the same list back while nothing has. */
+  const months = new Map<string, { from: TemuJanji[]; list: TemuJanji[] }>()
+
+  async function readDates(first: string, last = LAST_DATE): Promise<DatesRead> {
+    const { docs } = await getDocsFromServer(query(records, where('tarikh', '>=', first), where('tarikh', '<=', last)))
+    return { first, last, found: new Map(docs.map((record) => [record.id, record.data()])) }
+  }
+
+  /** Takes in the Temu Janji of some dates, and who each is for. Resolves to what went wrong, or null. */
+  async function loadPart(name: string, read: () => Promise<DatesRead>): Promise<LoadProblem | null> {
+    const question = known.ask()
+    try {
+      const { first, last, found } = await read()
+      const people = new Set([...found.values()].map((data): string => data.pelanggan))
+      const problems = await Promise.all([...people].map(pelanggan.open))
+      const problem = problems.find((problem) => problem !== null)
+      if (problem) return problem
+      known.learnPart(question, { name, covers: ({ date }) => first <= date && date <= last }, found)
+      return null
+    } catch (error) {
+      return loadProblemAfter(error, onRefusal)
+    }
+  }
+
+  /** Reads one Temu Janji and who it is for, which can then be found with `get`. */
+  async function open(id: string): Promise<LoadProblem | null> {
+    const question = known.ask()
+    try {
+      const record = await getDocFromServer(doc(records, id))
+      const data = record.data() ?? null
+      const problem = data && (await pelanggan.open(data.pelanggan))
+      if (problem) return problem
+      known.learnOne(question, id, data)
+      return null
+    } catch (error) {
+      return loadProblemAfter(error, onRefusal)
+    }
+  }
+
+  /** The number that comes next in the month of a date, as a change that Undur leaves alone. */
+  async function planNextBilangan(read: ReadRecord, date: string): Promise<{ bilangan: number; counting: RecordChange }> {
+    const counter = doc(counters, monthOf(date))
+    const last = await read(counter)
+    const bilangan: number = (last?.terakhir ?? 0) + 1
+    // It never goes back, so an undone Temu Janji leaves a gap.
+    return { bilangan, counting: { record: counter, next: { ...last, terakhir: bilangan }, undo: 'keep' } }
+  }
+
+  /** Takes in what this device wrote about any Temu Janji. */
+  function learning() {
+    const question = known.ask()
+    return (written: WrittenRecord[]) => {
+      for (const { record, data } of written) {
+        if (record.parent.id === records.id) known.learnWritten(question, record.id, data)
+      }
+    }
+  }
+
+  /** After these problems, the database may hold something else than what is known here. */
+  function recheckAfter(problem: SaveProblem | null, { id }: DocumentReference) {
+    if (problem === 'unsure' || problem === 'changed' || problem === 'missing') void open(id)
+  }
+
+  /** Makes a change to a Temu Janji that was already saved. */
+  async function change(record: DocumentReference, ...how: Parameters<Saving['saveRecords']>): Promise<SaveResult> {
+    const result = await saving.saveRecords(...how)
+    recheckAfter(result.problem, record)
+    if (result.problem !== null) return result
+    return {
+      problem: null,
+      undo: async () => {
+        const problem = await result.undo()
+        recheckAfter(problem, record)
+        return problem
+      },
+    }
+  }
 
   return {
     subscribe: known.subscribe,
 
-    /** Those from today onwards in time order, and any earlier ones added on this device. Null until loaded. */
-    list: known.list,
+    /** Those from today onwards in time order, among any others that are known. Null until loaded. */
+    list: () => known.list(FROM_TODAY),
 
     /** Reads every Temu Janji from today onwards, and who each is for. Resolves to what went wrong, or null. */
-    async load(): Promise<LoadProblem | null> {
-      const question = known.ask()
-      try {
-        const { docs } = await readFromToday()
-        const found = new Map(docs.map((record) => [record.id, record.data()]))
-        const people = new Set([...found.values()].map((data): string => data.pelanggan))
-        const problems = await Promise.all([...people].map(pelanggan.open))
-        const problem = problems.find((problem) => problem !== null)
-        if (problem) return problem
-        known.learnAll(question, found)
-        return null
-      } catch (error) {
-        return loadProblemAfter(error, onRefusal)
-      }
+    load: () => loadPart(FROM_TODAY, readFromToday),
+
+    /** Those of a month such as 2026-12, in time order. Null until that month was loaded. */
+    inMonth(month: string): TemuJanji[] | null {
+      const from = known.list(month)
+      if (!from) return null
+      const kept = months.get(month)
+      if (kept?.from === from) return kept.list
+      const list = from.filter(({ date }) => monthOf(date) === month)
+      months.set(month, { from, list })
+      return list
     },
 
-    /** For one new Temu Janji, however many tries it takes to save. */
+    /** Reads every Temu Janji of one month, and nothing of any other. Resolves to what went wrong, or null. */
+    loadMonth(month: string): Promise<LoadProblem | null> {
+      const read = readMonth.get(month) ?? askingAnew(() => readDates(`${month}-01`, `${month}-31`))
+      readMonth.set(month, read)
+      return loadPart(month, read)
+    },
+
+    /** Null when the Temu Janji is gone, undefined when it has to be opened first. */
+    get: known.get,
+    open,
+
+    /** For one use of the form, however many tries it takes to save. */
     newId: () => doc(records).id,
 
     /** With the same id, a second try after a lost answer cannot save it twice. */
     async add(details: NewTemuJanji, id = doc(records).id): Promise<SavePelangganResult> {
-      const question = known.ask()
+      const learn = learning()
       const record = doc(records, id)
-      const counter = doc(counters, monthOf(details.date))
       const who = pelanggan.forTemuJanji(details.pelanggan)
       const result = await saving.saveRecords(
         async (read) => {
           if (await read(record)) throw new SaveError('saved-before')
           const ids = details.servis.map(({ id }) => id)
-          const [last, whoChanges, servisChanges] = await Promise.all([
-            read(counter),
+          const [{ bilangan, counting }, whoChanges, servisChanges] = await Promise.all([
+            planNextBilangan(read, details.date),
             who.plan(read),
             servis.planForTemuJanji(read, ids),
           ])
-          const bilangan: number = (last?.terakhir ?? 0) + 1
-          return [
-            ...whoChanges,
-            ...servisChanges,
-            // It never goes back, so an undone Temu Janji leaves a gap.
-            { record: counter, next: { ...last, terakhir: bilangan }, undo: 'keep' },
-            { record, next: { ...toFields(details), pelanggan: who.id, bilangan } },
-          ]
+          const next = { ...toFields(details), pelanggan: who.id, bilangan }
+          return [...whoChanges, ...servisChanges, counting, { record, next }]
         },
         (written) => {
           who.onWritten(written)
-          for (const { record, data } of written) {
-            if (record.parent.id === records.id) known.learnWritten(question, record.id, data)
-          }
+          learn(written)
         },
       )
       return who.finish(result)
     },
 
+    /**
+     * Gives a Temu Janji these details. It keeps its Bilangan within a month, and takes the next one of another
+     * month. With the same `newPelangganId`, a second try after a lost answer cannot add someone new twice.
+     */
+    async edit(id: string, details: NewTemuJanji, newPelangganId?: string): Promise<SavePelangganResult> {
+      const learn = learning()
+      const record = doc(records, id)
+      const who = pelanggan.forTemuJanji(details.pelanggan, newPelangganId)
+      const result = await change(
+        record,
+        async (read) => {
+          const current = await read(record)
+          if (!current) throw new SaveError('missing')
+          const booked = current.servis.map(({ id }: DocumentData) => id)
+          const added = details.servis.map(({ id }) => id).filter((id) => !booked.includes(id))
+          const isMoving = monthOf(details.date) !== monthOf(current.tarikh)
+          const [taken, whoChanges, servisChanges] = await Promise.all([
+            isMoving ? planNextBilangan(read, details.date) : null,
+            who.plan(read, current.pelanggan),
+            servis.planForTemuJanji(read, added),
+          ])
+          const bilangan = taken?.bilangan ?? current.bilangan
+          const next = { ...current, ...toFields(details), pelanggan: who.id, bilangan }
+          return [...whoChanges, ...servisChanges, ...(taken ? [taken.counting] : []), { record, next }]
+        },
+        (written) => {
+          who.onWritten(written)
+          learn(written)
+        },
+      )
+      return who.finish(result)
+    },
+
+    /** Its Bilangan is not given again, and only Undur brings it back with the same one. */
+    async remove(id: string): Promise<SaveResult> {
+      const record = doc(records, id)
+      return change(
+        record,
+        async (read) => {
+          const current = await read(record)
+          if (!current) throw new SaveError('missing')
+          return [...(await pelanggan.planLeaving(read, current.pelanggan)), { record, next: null }]
+        },
+        learning(),
+      )
+    },
+
     /** For when another person may use this device next. */
-    forget: known.forget,
+    forget() {
+      months.clear()
+      known.forget()
+    },
+  }
+}
+
+/** What the edit form opens with, so that nothing has to be typed again. */
+export function typedFor(temuJanji: TemuJanji, pelanggan: Pelanggan | null): Omit<TypedTemuJanji, 'chosen'> & { choice: Choice } {
+  const { date, time, jumlah } = temuJanji
+  return {
+    date,
+    time,
+    pelanggan,
+    name: '',
+    phone: '',
+    choice: choiceOf(temuJanji),
+    // Anything else than the booked prices, such as a discount, was meant, so it does not follow the Servis.
+    jumlah: jumlah === totalOf(temuJanji) ? null : toRinggit(jumlah),
   }
 }
 

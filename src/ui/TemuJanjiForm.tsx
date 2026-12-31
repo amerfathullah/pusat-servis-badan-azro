@@ -1,53 +1,66 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import type { DataLayer } from '../data/data-layer.ts'
 import { LONGEST, suggestPelanggan, titleOf, type Pelanggan } from '../data/pelanggan.ts'
 import { NOTHING_CHOSEN, offeredIn, priceOf, takePakejPenuh, toggleServis, type Priced } from '../data/pricing.ts'
-import type { Servis } from '../data/servis.ts'
-import { MOST_SERVIS, parseTemuJanji } from '../data/temu-janji.ts'
+import type { ServisList } from '../data/servis.ts'
+import { MOST_SERVIS, parseTemuJanji, typedFor, type TemuJanji } from '../data/temu-janji.ts'
 import { isDate, partsOf, showDate } from '../dates.ts'
 import { showSen, toRinggit } from '../money.ts'
 import { showPhone } from '../phone.ts'
 import { Field, focusFirstWrong, tooLong, UNUSABLE_PHONE } from './Field.tsx'
 import { LoadProblemMessage } from './LoadProblemMessage.tsx'
 import { NumberTaken } from './NumberTaken.tsx'
+import { priceAndTime } from './priceAndTime.ts'
 import { SaveProblemMessage } from './SaveProblemMessage.tsx'
 import { useSave } from './Saves.tsx'
+import { useIsOpen } from './useIsOpen.ts'
 import { usePelangganList } from './usePelangganList.ts'
 import { useServisList } from './useServisList.ts'
 
 type Wrong = ReturnType<typeof parseTemuJanji>['wrong']
 
-const NOTHING_PRICED: Priced = { servis: [], pakejPenuh: null, offer: null, price: 0, minutes: 0 }
+/** Until the list is loaded, only what was already booked can be priced. */
+const NO_LIST: ServisList = { problem: null, servis: [], pakejPenuh: { available: false, hidden: [] } }
 
-/** Where the Pemilik records a Temu Janji, also for a walk-in on the spot. */
-export function TemuJanjiForm({ data }: { data: DataLayer }) {
+/** Where the Pemilik records a Temu Janji, also for a walk-in on the spot, or changes one. */
+export function TemuJanjiForm(props: {
+  data: DataLayer
+  /** The one being changed, with its newest details. Null for a new one. */
+  editing: TemuJanji | null
+  /** What a new one starts with. */
+  date?: string
+  /** Hears the date that was saved, unless the Pemilik has left this screen. */
+  onSaved: (date: string) => void
+  /** Offers to leave the form without saving. */
+  onClose?: () => void
+}) {
+  const { data, editing } = props
   const { list, problem: servisProblem, reload } = useServisList(data)
   const people = usePelangganList(data)
   const { busy, saving, problem, save } = useSave()
-  const navigate = useNavigate()
-  const { state } = useLocation()
   const isOpen = useIsOpen()
 
-  const [id] = useState(data.temuJanji.newId)
-  const [date, setDate] = useState(() => data.now().date)
-  const [time, setTime] = useState('')
-  const [name, setName] = useState('')
-  const [phone, setPhone] = useState('')
-  const [pelanggan, setPelanggan] = useState<Pelanggan | null>(null)
-  const [choice, setChoice] = useState(NOTHING_CHOSEN)
+  /** The same for every try, so that a second one after a lost answer saves nothing twice. */
+  const [tryId] = useState(data.temuJanji.newId)
+  const [initial] = useState(() =>
+    editing
+      ? typedFor(editing, data.pelanggan.get(editing.pelanggan) ?? null)
+      : { date: props.date ?? data.now().date, time: '', pelanggan: null, name: '', phone: '', choice: NOTHING_CHOSEN, jumlah: null },
+  )
+  const [date, setDate] = useState(initial.date)
+  const [time, setTime] = useState(initial.time)
+  const [name, setName] = useState(initial.name)
+  const [phone, setPhone] = useState(initial.phone)
+  const [pelanggan, setPelanggan] = useState(initial.pelanggan)
+  const [choice, setChoice] = useState(initial.choice)
   /** Null until it is changed by hand. Until then it follows the list price. */
-  const [jumlah, setJumlah] = useState<string | null>(null)
+  const [jumlah, setJumlah] = useState(initial.jumlah)
   const [wrong, setWrong] = useState<Wrong>({})
   /** Who has the number, after a save was refused for it. */
   const [holder, setHolder] = useState<Pelanggan | null>(null)
   const [phoneSettled, setPhoneSettled] = useState(false)
-  const chosen = list ? priceOf(choice, list) : NOTHING_PRICED
-
-  useEffect(() => {
-    // Otherwise the form opens as far down as the last screen was.
-    window.scrollTo(0, 0)
-  }, [])
+  const booked = editing ?? undefined
+  const chosen = priceOf(choice, list ?? NO_LIST, booked)
 
   function chooseNow() {
     const now = data.now()
@@ -69,27 +82,22 @@ export function TemuJanjiForm({ data }: { data: DataLayer }) {
       return
     }
 
-    async function add() {
-      const result = await data.temuJanji.add(details!, id)
+    async function change() {
+      const result = await (editing
+        ? data.temuJanji.edit(editing.id, details!, tryId)
+        : data.temuJanji.add(details!, tryId))
       setHolder('holder' in result ? result.holder : null)
       setPhoneSettled(false)
       return result
     }
     const who = titleOf(typeof details.pelanggan === 'string' ? pelanggan! : details.pelanggan)
-    const isSaved = await save(add, `Temu Janji ${who} pada ${showDate(date)} ditambah.`)
+    const message = `Temu Janji ${who} pada ${showDate(date)} ${editing ? 'dikemas kini' : 'ditambah'}.`
     // The Pemilik may have moved to another screen meanwhile.
-    if (isSaved && isOpen.current) {
-      window.scrollTo(0, 0)
-      navigate('/hari-ini')
-    }
+    if ((await save(change, message)) && isOpen.current) props.onSaved(date)
   }
 
   return (
     <>
-      <Link to={state?.from ?? '/hari-ini'} className="text-link">
-        <span aria-hidden="true">‹</span> Kembali
-      </Link>
-      <h1>Tambah Temu Janji</h1>
       <LoadProblemMessage
         problem={servisProblem ?? people.problem}
         onRetry={() => {
@@ -97,7 +105,7 @@ export function TemuJanjiForm({ data }: { data: DataLayer }) {
           people.load()
         }}
       />
-      <form className="form" aria-label="Tambah Temu Janji" onSubmit={submit} noValidate>
+      <form className="form" aria-label={`${editing ? 'Ubah' : 'Tambah'} Temu Janji`} onSubmit={submit} noValidate>
         <Field
           label="Tarikh"
           name="date"
@@ -167,7 +175,7 @@ export function TemuJanjiForm({ data }: { data: DataLayer }) {
           {!list && !servisProblem && <p role="status">Memuatkan…</p>}
           <div className="choices">
             {list &&
-              offeredIn(list).map((servis) => (
+              offeredIn(list, booked).map((servis) => (
                 <button
                   key={servis.id}
                   type="button"
@@ -212,15 +220,20 @@ export function TemuJanjiForm({ data }: { data: DataLayer }) {
         ) : (
           <SaveProblemMessage problem={problem} />
         )}
-        <button type="submit" className="button-primary" disabled={busy || !list}>
-          {saving ? 'Menyimpan…' : 'Simpan'}
-        </button>
+        <div className="actions">
+          <button type="submit" className="button-primary" disabled={busy || !list}>
+            {saving ? 'Menyimpan…' : 'Simpan'}
+          </button>
+          {props.onClose && (
+            <button type="button" className="button-outline" onClick={props.onClose} disabled={saving}>
+              Kembali
+            </button>
+          )}
+        </div>
       </form>
     </>
   )
 }
-
-const priceAndTime = ({ price, minutes }: Pick<Servis, 'price' | 'minutes'>) => `${showSen(price)} · ${minutes} minit`
 
 function DateParts({ date }: { date: string }) {
   const { year, month, day } = partsOf(date)
@@ -275,7 +288,7 @@ function Suggestions({ found, onChoose }: { found: Pelanggan[]; onChoose: (pelan
   )
 }
 
-const Who = ({ pelanggan }: { pelanggan: Pelanggan }) => (
+export const Who = ({ pelanggan }: { pelanggan: Pelanggan }) => (
   <span>
     {titleOf(pelanggan)}
     {pelanggan.name && pelanggan.phone && ` · ${showPhone(pelanggan.phone)}`}
@@ -303,16 +316,4 @@ function PakejPenuh({ chosen: { offer, pakejPenuh }, onTake }: { chosen: Priced;
       )}
     </div>
   )
-}
-
-/** Whether this screen is still the one shown, for work that ends after a wait. */
-function useIsOpen() {
-  const isOpen = useRef(false)
-  useEffect(() => {
-    isOpen.current = true
-    return () => {
-      isOpen.current = false
-    }
-  }, [])
-  return isOpen
 }

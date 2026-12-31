@@ -13,6 +13,8 @@ const MESSAGES: Record<SaveProblem, string> = {
     'Servis yang dipilih telah dipadam, mungkin pada peranti lain. Tiada apa-apa disimpan. Semak Servis dan Jumlah, kemudian simpan semula.',
   'pelanggan-gone':
     'Pelanggan yang dipilih telah dipadam, mungkin pada peranti lain. Tiada apa-apa disimpan. Pilih Pelanggan lain, kemudian simpan semula.',
+  'undo-pelanggan-gone':
+    'Pelanggan asal Temu Janji ini telah dipadam, mungkin pada peranti lain, jadi perubahan ini tidak boleh diundurkan. Tiada apa-apa diubah.',
   'servis-used':
     'Servis ini pernah digunakan dalam Temu Janji, jadi tidak boleh dipadam. Sembunyikan Servis ini jika tidak mahu menawarkannya lagi.',
   'pelanggan-used':

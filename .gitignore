@@ -1,0 +1,9 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+*.log
+.firebase/
+.env*
+*service-account*.json
+dist-emulator/

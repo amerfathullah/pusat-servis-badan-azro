@@ -1,0 +1,27 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Closed by default: a collection without a rule below refuses everyone.
+    // The allowed list (akses/dibenarkan) has no rule on purpose. It is only
+    // changed in the Firebase console, and the app can neither read nor change it.
+
+    function isAllowed() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in get(/databases/$(database)/documents/akses/dibenarkan).data.emel;
+    }
+
+    function isSettings(data) {
+      return data.keys().hasOnly(['namaPerniagaan'])
+        && data.namaPerniagaan is string
+        && data.namaPerniagaan.size() > 0
+        && data.namaPerniagaan.size() <= 100;
+    }
+
+    match /tetapan/utama {
+      allow read: if isAllowed();
+      allow create, update: if isAllowed() && isSettings(request.resource.data);
+    }
+  }
+}

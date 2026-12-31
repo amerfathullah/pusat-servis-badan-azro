@@ -65,6 +65,70 @@ service cloud.firestore {
       return existsAfter(path) && getAfter(path).data.telefon == number;
     }
 
+    // The name, price and duration of a Servis as they were when it was booked.
+    // Kept short, because Firestore evaluates at most 1,000 expressions in one
+    // request and this runs up to eleven times. The original passed isServis.
+    function isServisCopy(data) {
+      return data.keys().hasOnly(['id', 'nama', 'harga', 'tempoh'])
+        && data.id is string
+        && data.nama is string
+        && data.harga is int
+        && data.harga > 0
+        && data.tempoh is int
+        && data.tempoh > 0;
+    }
+
+    // Rules cannot repeat a check for every entry of a list, so there are at most ten and each is named.
+    function areServisCopies(list) {
+      return list is list
+        && list.size() >= 1
+        && list.size() <= 10
+        && isServisCopy(list[0])
+        && (list.size() < 2 || isServisCopy(list[1]))
+        && (list.size() < 3 || isServisCopy(list[2]))
+        && (list.size() < 4 || isServisCopy(list[3]))
+        && (list.size() < 5 || isServisCopy(list[4]))
+        && (list.size() < 6 || isServisCopy(list[5]))
+        && (list.size() < 7 || isServisCopy(list[6]))
+        && (list.size() < 8 || isServisCopy(list[7]))
+        && (list.size() < 9 || isServisCopy(list[8]))
+        && (list.size() < 10 || isServisCopy(list[9]));
+    }
+
+    // The date and time are those on the clock in Malaysia, and Jumlah is in whole sen.
+    function isTemuJanji(data) {
+      return data.keys().hasOnly(['tarikh', 'masa', 'bilangan', 'pelanggan', 'servis', 'pakejPenuh', 'jumlah', 'versi'])
+        && data.tarikh is string
+        && data.tarikh.matches('20[0-9]{2}-((0[1-9]|1[0-2])-(0[1-9]|[12][0-9])|(0[13-9]|1[0-2])-30|(0[13578]|1[02])-31)')
+        && data.masa is string
+        && data.masa.matches('([01][0-9]|2[0-3]):[0-5][0-9]')
+        && data.bilangan is int
+        && data.pelanggan is string
+        && areServisCopies(data.servis)
+        && (data.pakejPenuh == null || isServisCopy(data.pakejPenuh))
+        && data.jumlah is int
+        && data.jumlah >= 0
+        && data.versi == 1;
+    }
+
+    // A new Temu Janji raises its month's counter, and takes the number it then shows.
+    function takesNextBilangan(data) {
+      let counter = /databases/$(database)/documents/bilanganBulan/$(data.tarikh[0:7]);
+      return existsAfter(counter)
+        && getAfter(counter).data.terakhir == data.bilangan
+        && (!exists(counter) || get(counter).data.terakhir < data.bilangan);
+    }
+
+    // The number of Temu Janji a Pelanggan has, before this change and after it.
+    function countBefore(id) {
+      let path = /databases/$(database)/documents/kiraanPelanggan/$(id);
+      return exists(path) ? get(path).data.temuJanji : 0;
+    }
+    function countAfter(id) {
+      let path = /databases/$(database)/documents/kiraanPelanggan/$(id);
+      return existsAfter(path) ? getAfter(path).data.temuJanji : 0;
+    }
+
     match /tetapan/utama {
       allow read: if isAllowed();
       allow create, update: if isAllowed() && isSettings(request.resource.data);
@@ -75,9 +139,18 @@ service cloud.firestore {
       allow create: if isAllowed() && isServis(request.resource.data);
       allow update: if isAllowed() && isServis(request.resource.data)
         && request.resource.data.versi == resource.data.versi + 1;
-      // The original four and Pakej Penuh can only be hidden. Later records refer to them.
+      // The original four and Pakej Penuh can only be hidden, and so can any that was ever booked.
       allow delete: if isAllowed()
+        && !existsAfter(/databases/$(database)/documents/servisDigunakan/$(id))
         && !(id in ['urutan-seluruh-badan', 'urutan-refleksologi', 'bekam', 'sauna', 'pakej-penuh']);
+    }
+
+    // Marks an added Servis that was ever booked. It is never taken off.
+    match /servisDigunakan/{id} {
+      allow get: if isAllowed();
+      allow create: if isAllowed()
+        && request.resource.data.keys().hasOnly(['versi'])
+        && request.resource.data.versi == 1;
     }
 
     match /pelanggan/{id} {
@@ -89,8 +162,9 @@ service cloud.firestore {
         && (request.resource.data.telefon == null || numberIsHeldBy(request.resource.data.telefon, id))
         && (resource.data.telefon == null || resource.data.telefon == request.resource.data.telefon
           || !numberIsHeldBy(resource.data.telefon, id));
-      // Only Undur of an addition: nothing has changed the record since.
+      // Only Undur of an addition: nothing has changed the record since, and no Temu Janji uses it.
       allow delete: if isAllowed() && resource.data.versi == 1
+        && countAfter(id) == 0
         && (resource.data.telefon == null || !numberIsHeldBy(resource.data.telefon, id));
     }
 
@@ -104,6 +178,49 @@ service cloud.firestore {
         && request.resource.data.versi >= 1
         && pelangganHasNumber(request.resource.data.pelanggan, number);
       allow delete: if isAllowed() && !pelangganHasNumber(resource.data.pelanggan, number);
+    }
+
+    // How many Temu Janji each Pelanggan has. There is no record for none.
+    match /kiraanPelanggan/{id} {
+      allow get: if isAllowed();
+      allow create: if isAllowed()
+        && request.resource.data.keys().hasOnly(['temuJanji', 'versi'])
+        && request.resource.data.temuJanji == 1
+        && request.resource.data.versi == 1
+        && existsAfter(/databases/$(database)/documents/pelanggan/$(id));
+      allow update: if isAllowed()
+        && request.resource.data.keys().hasOnly(['temuJanji', 'versi'])
+        && request.resource.data.temuJanji is int
+        && request.resource.data.temuJanji >= 1
+        && request.resource.data.temuJanji in [resource.data.temuJanji - 1, resource.data.temuJanji + 1]
+        && request.resource.data.versi == resource.data.versi + 1;
+      allow delete: if isAllowed() && resource.data.temuJanji == 1;
+    }
+
+    match /temuJanji/{id} {
+      allow read: if isAllowed();
+      allow create: if isAllowed() && isTemuJanji(request.resource.data)
+        && existsAfter(/databases/$(database)/documents/pelanggan/$(request.resource.data.pelanggan))
+        && countAfter(request.resource.data.pelanggan) == countBefore(request.resource.data.pelanggan) + 1
+        && takesNextBilangan(request.resource.data);
+      // Only Undur of an addition: nothing has changed the record since.
+      allow delete: if isAllowed() && resource.data.versi == 1
+        && countAfter(resource.data.pelanggan) == countBefore(resource.data.pelanggan) - 1;
+    }
+
+    // The last Bilangan given in each month, named as 2026-12. It only ever goes
+    // up, by one, and is never deleted, so a Bilangan once given is not given again.
+    match /bilanganBulan/{month} {
+      allow get: if isAllowed();
+      allow create: if isAllowed()
+        && month.matches('20[0-9]{2}-(0[1-9]|1[0-2])')
+        && request.resource.data.keys().hasOnly(['terakhir', 'versi'])
+        && request.resource.data.terakhir == 1
+        && request.resource.data.versi == 1;
+      allow update: if isAllowed()
+        && request.resource.data.keys().hasOnly(['terakhir', 'versi'])
+        && request.resource.data.terakhir == resource.data.terakhir + 1
+        && request.resource.data.versi == resource.data.versi + 1;
     }
   }
 }

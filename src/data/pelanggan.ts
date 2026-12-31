@@ -2,7 +2,15 @@ import { collection, doc, getDocFromServer, getDocsFromServer, type DocumentData
 import { parsePhone, phoneSearch, showPhone } from '../phone.ts'
 import { createKnownRecords } from './known-records.ts'
 import { askingAnew, loadProblemAfter, type LoadProblem } from './reading.ts'
-import { SaveError, type RecordChange, type SaveProblem, type SaveResult, type Saving } from './saving.ts'
+import {
+  SaveError,
+  type ReadRecord,
+  type RecordChange,
+  type SaveProblem,
+  type SaveResult,
+  type Saving,
+  type WrittenRecord,
+} from './saving.ts'
 
 /** The answers to "Dari mana anda mengetahui tentang kami?", in the order they are offered. */
 export const TINJAUAN = {
@@ -42,10 +50,23 @@ export const MOST_EARLIER_VISITS = 9999
 /** When the number is taken, `holder` is the Pelanggan who has it. */
 export type SavePelangganResult = SaveResult | { problem: 'taken'; holder: Pelanggan }
 
+/** What a change does to the records of one Pelanggan. It is saved alone, or together with other records. */
+interface PelangganPart {
+  id: string
+  plan: (read: ReadRecord) => Promise<RecordChange[]>
+  onWritten: (written: WrittenRecord[]) => void
+  /** Turns the outcome of the save into what the screen needs, and reads the record again where it may have changed. */
+  finish: (result: SaveResult) => SavePelangganResult
+}
+
+export type PelangganList = ReturnType<typeof createPelangganList>
+
 export function createPelangganList({ db, saving, onRefusal }: { db: Firestore; saving: Saving; onRefusal: () => Promise<void> }) {
   const records = collection(db, 'pelanggan')
   /** One record for each number in use, named by the number, that says who has it. A transaction cannot search. */
   const numbers = collection(db, 'nomborTelefon')
+  /** How many Temu Janji each Pelanggan has, for those who have any. A transaction cannot count them. */
+  const counts = collection(db, 'kiraanPelanggan')
   const known = createKnownRecords({ read: readPelanggan, order: inListOrder })
   const readAll = askingAnew(() => getDocsFromServer(records))
   /** The whole list being read for `load`, so that calls at the same moment share it. */
@@ -107,16 +128,40 @@ export function createPelangganList({ db, saving, onRefusal }: { db: Firestore; 
 
   /** After these problems, the database may hold something else than what is known here. `load` tells if that stays so. */
   function recheckAfter(problem: SaveProblem | null, id: string) {
-    if (problem !== 'unsure' && problem !== 'changed' && problem !== 'missing') return
+    if (problem !== 'unsure' && problem !== 'changed' && problem !== 'missing' && problem !== 'pelanggan-gone') return
     doubtful.set(id, null)
     void recheck(id)
   }
 
-  async function save(record: DocumentReference, details: PelangganDetails, isNew: boolean): Promise<SavePelangganResult> {
+  /** Adds a Pelanggan, whose Undur refuses once a Temu Janji other than their first `booked` ones uses them. */
+  function adding(details: PelangganDetails, booked: 0 | 1): PelangganPart {
+    const record = doc(records)
+    const part = writing(record, details, true)
+    return {
+      ...part,
+      async plan(read) {
+        const changes = await part.plan(read)
+        const count: RecordChange = {
+          record: doc(counts, record.id),
+          next: booked ? { temuJanji: booked } : null,
+          undo(current) {
+            if ((current?.temuJanji ?? 0) > booked) throw new SaveError('pelanggan-used')
+            return null
+          },
+        }
+        return [...changes, count]
+      },
+    }
+  }
+
+  /** Gives a Pelanggan these details, and keeps the number records in step. */
+  function writing(record: DocumentReference, details: PelangganDetails, isNew: boolean): PelangganPart {
     const question = known.ask()
     let holder: Pelanggan | null = null
-    const result = await saving.saveRecords(
-      async (read) => {
+    return {
+      id: record.id,
+      async plan(read) {
+        holder = null
         const current = await read(record)
         if (!current && !isNew) throw new SaveError('missing')
         const changes: RecordChange[] = [{ record, next: { ...current, ...toFields(details) } }]
@@ -135,23 +180,54 @@ export function createPelangganList({ db, saving, onRefusal }: { db: Firestore; 
         }
         return changes
       },
-      (written) => {
+      onWritten(written) {
         for (const { record, data } of written) {
           if (record.parent.id === records.id) known.learnWritten(question, record.id, data)
         }
       },
-    )
-    recheckAfter(result.problem, record.id)
-    if (result.problem === 'taken' && holder) return { problem: 'taken', holder }
+      finish(result) {
+        recheckAfter(result.problem, record.id)
+        if (result.problem === 'taken' && holder) return { problem: 'taken', holder }
+        return recheckingUndo(result, record.id)
+      },
+    }
+  }
+
+  /** Counts one more Temu Janji for a Pelanggan who is already in the list. */
+  function reusing(id: string): PelangganPart {
+    const question = known.ask()
+    let found: DocumentData | null = null
+    return {
+      id,
+      async plan(read) {
+        const count = doc(counts, id)
+        const [pelanggan, current] = await Promise.all([read(doc(records, id)), read(count)])
+        found = pelanggan
+        if (!found) throw new SaveError('pelanggan-gone')
+        return [{ record: count, next: moreBy(1, current), undo: (current) => moreBy(-1, current) }]
+      },
+      onWritten: () => known.learnOne(question, id, found),
+      finish(result) {
+        recheckAfter(result.problem, id)
+        return recheckingUndo(result, id)
+      },
+    }
+  }
+
+  function recheckingUndo(result: SaveResult, id: string): SaveResult {
     if (result.problem !== null) return result
     return {
       problem: null,
       undo: async () => {
         const problem = await result.undo()
-        recheckAfter(problem, record.id)
+        recheckAfter(problem, id)
         return problem
       },
     }
+  }
+
+  async function save(change: PelangganPart): Promise<SavePelangganResult> {
+    return change.finish(await saving.saveRecords(change.plan, change.onWritten))
   }
 
   return {
@@ -165,8 +241,11 @@ export function createPelangganList({ db, saving, onRefusal }: { db: Firestore; 
     /** Reads every Pelanggan, to see changes from other devices. Resolves to what went wrong, or null. */
     reload,
     open,
-    add: (details: PelangganDetails) => save(doc(records), details, true),
-    edit: (id: string, details: PelangganDetails) => save(doc(records, id), details, false),
+    add: (details: PelangganDetails) => save(adding(details, 0)),
+    edit: (id: string, details: PelangganDetails) => save(writing(doc(records, id), details, false)),
+    /** The part of saving a new Temu Janji that concerns its Pelanggan: someone in the list by id, or someone new. */
+    forTemuJanji: (who: string | PelangganDetails) =>
+      typeof who === 'string' ? reusing(who) : adding(who, 1),
     /** For when another person may use this device next. */
     forget() {
       readingAll = null
@@ -202,6 +281,18 @@ export function searchPelanggan(list: Pelanggan[], typed: string): Pelanggan[] {
   const words = typed.trim().replace(/\s+/g, ' ').toLowerCase()
   const hasNumber = phoneSearch(typed)
   return list.filter(({ name, phone }) => name?.toLowerCase().includes(words) || (phone && hasNumber?.(phone)) || words === '')
+}
+
+/** The count of Temu Janji after a change. Null when none are left. */
+function moreBy(step: number, current: DocumentData | null) {
+  const temuJanji: number = (current?.temuJanji ?? 0) + step
+  return temuJanji > 0 ? { ...current, temuJanji } : null
+}
+
+/** Those who may be meant while a name or a number is still being typed. Nobody until something is. */
+export function suggestPelanggan(list: Pelanggan[], name: string, phone: string): Pelanggan[] {
+  const found = [name, phone].filter((typed) => typed.trim()).flatMap((typed) => searchPelanggan(list, typed))
+  return list.filter((pelanggan) => found.includes(pelanggan))
 }
 
 function readPelanggan(id: string, data: DocumentData): Pelanggan {

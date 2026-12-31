@@ -1,12 +1,13 @@
 import type { ComponentType } from 'react'
-import { Link, Navigate, NavLink, Route, Routes } from 'react-router'
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
 import type { DataLayer, Settings } from '../data/data-layer.ts'
+import { HariIni } from './HariIni.tsx'
 import { CalendarIcon, MoreIcon, PeopleIcon, WalletIcon } from './icons.tsx'
 import { PelangganRecord } from './PelangganRecord.tsx'
 import { PelangganScreen } from './PelangganScreen.tsx'
 import { SavesProvider } from './Saves.tsx'
 import { ServisScreen } from './ServisScreen.tsx'
-import { useToday } from './useToday.ts'
+import { TemuJanjiForm } from './TemuJanjiForm.tsx'
 
 interface AreaProps {
   data: DataLayer
@@ -21,7 +22,11 @@ const AREAS: { path: string; label: string; Icon: ComponentType; Body: Component
   { path: '/lagi', label: 'Lagi', Icon: MoreIcon, Body: Lagi },
 ]
 
+/** Under Hari Ini, so that its tab stays the active one. */
+const ADD_TEMU_JANJI = '/hari-ini/tambah'
+
 export function Areas(props: AreaProps) {
+  const { pathname } = useLocation()
   return (
     <SavesProvider>
       <header className="nav-bar">
@@ -51,17 +56,19 @@ export function Areas(props: AreaProps) {
               }
             />
           ))}
+          <Route path={ADD_TEMU_JANJI} element={<TemuJanjiForm data={props.data} />} />
           <Route path="/pelanggan/:id" element={<PelangganRecord data={props.data} />} />
           <Route path="/lagi/servis" element={<ServisScreen data={props.data} />} />
           <Route path="*" element={<Navigate to="/hari-ini" replace />} />
         </Routes>
       </main>
+      {pathname !== ADD_TEMU_JANJI && (
+        <Link to={ADD_TEMU_JANJI} state={{ from: pathname }} className="button-floating">
+          Tambah Temu Janji
+        </Link>
+      )}
     </SavesProvider>
   )
-}
-
-function HariIni({ data }: AreaProps) {
-  return <p>Tiada Temu Janji pada {useToday(data)}.</p>
 }
 
 function Kewangan() {

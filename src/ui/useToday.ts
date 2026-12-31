@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import type { DataLayer } from '../data/data-layer.ts'
 
-/** Today's date, kept right when the app stays open past midnight. */
+/** Today's date as 2026-12-31, kept right when the app stays open past midnight. */
 export function useToday(data: DataLayer): string {
-  return useSyncExternalStore(everyMinute, data.today)
+  return useSyncExternalStore(everyMinute, () => data.now().date)
 }
 
 function everyMinute(onChange: () => void) {

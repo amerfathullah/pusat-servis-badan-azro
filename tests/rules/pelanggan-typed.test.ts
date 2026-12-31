@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { parsePelanggan, searchPelanggan, type Pelanggan, type TypedPelanggan } from '../../src/data/pelanggan.ts'
+import { parsePelanggan, searchPelanggan, suggestPelanggan, type Pelanggan, type TypedPelanggan } from '../../src/data/pelanggan.ts'
 
 const EMPTY: TypedPelanggan = { name: '', phone: '', address: '', notes: '', tinjauan: null, earlierVisits: '0' }
 
@@ -110,4 +110,21 @@ test.each([
   ['2', ['Aminah Contoh', 'Budi Contoh', 'Citra 2', 'Devi']],
 ])('%j finds only %j', (typed, names) => {
   expect(found(typed)).toEqual(names)
+})
+
+const DETAILS = { address: null, notes: null, tinjauan: null, earlierVisits: 0 }
+
+test('suggestions match either what was typed as the name or as the number, each Pelanggan once', () => {
+  const list = [
+    { ...DETAILS, id: 'a', name: 'Aminah Contoh', phone: '+60123456789' },
+    { ...DETAILS, id: 'b', name: 'Budi Contoh', phone: '+60198765432' },
+    { ...DETAILS, id: 'c', name: 'Citra Contoh', phone: null },
+  ]
+  const suggested = (name: string, phone: string) => suggestPelanggan(list, name, phone).map(({ id }) => id)
+
+  expect(suggested('', ' ')).toEqual([])
+  expect(suggested('ami', '')).toEqual(['a'])
+  expect(suggested('citra', '019-876')).toEqual(['b', 'c'])
+  expect(suggested('aminah', '012')).toEqual(['a'])
+  expect(suggested('tiada', '')).toEqual([])
 })

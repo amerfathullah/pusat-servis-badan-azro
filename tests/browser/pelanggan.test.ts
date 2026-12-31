@@ -10,6 +10,7 @@ import {
   PEMILIK,
   tab,
   uniqueName,
+  uniqueNumber,
 } from './azro.ts'
 
 // Every test here shares one database with the others and runs at two sizes at
@@ -18,12 +19,6 @@ import {
 const entry = (page: Page, text: string) => page.getByRole('listitem').filter({ hasText: text })
 const search = (page: Page) => page.getByLabel('Cari nama atau nombor telefon')
 const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true })
-
-/** An invented mobile number, as 012-345 6789. */
-function uniqueNumber() {
-  const digits = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10_000_000).padStart(7, '0')
-  return `012-${digits.slice(0, 3)} ${digits.slice(3)}`
-}
 
 async function openPelanggan(page: Page) {
   await openSignedIn(page, PEMILIK)

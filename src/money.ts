@@ -3,13 +3,16 @@
  * because multiplying a fraction such as 1.15 by 100 is not exact.
  */
 
-/** The sen in an amount typed as 50, 50.5 or 50.55. Null when it is not an amount above RM0.00. */
-export function parseRinggit(typed: string): number | null {
+/** The sen in an amount above RM0.00 typed as 50, 50.5 or 50.55. Null when it is not one. */
+export const parseRinggit = (typed: string) => parseJumlah(typed) || null
+
+/** The same, but it can be RM0.00, for a free session. */
+export function parseJumlah(typed: string): number | null {
   const amount = /^(\d+)(?:\.(\d{1,2}))?$/.exec(typed.trim())
   if (!amount) return null
   const [, ringgit = '', fraction = ''] = amount
   const sen = Number(ringgit + fraction.padEnd(2, '0'))
-  return sen > 0 && Number.isSafeInteger(sen) ? sen : null
+  return Number.isSafeInteger(sen) ? sen : null
 }
 
 /** 5000 as 50.00, the way it is typed. */

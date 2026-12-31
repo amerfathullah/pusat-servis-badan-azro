@@ -249,6 +249,29 @@ test('a save whose answer is lost is not reported as unsaved, and the list shows
   await expect(entry(page, name)).toHaveCount(1)
 })
 
+test('when the list cannot be checked after a lost answer, it says so and can be tried again', async ({ page }) => {
+  const name = uniqueName('Aminah')
+  await openPelanggan(page)
+  await button(page, 'Tambah Pelanggan').tap()
+  await fill(page, { name })
+  await page.route('**/documents:commit*', async (route) => {
+    await route.fetch()
+    await page.route('**/Listen/channel*', (listen) => listen.abort('internetdisconnected'))
+    await route.abort('connectionreset')
+  })
+  await button(page, 'Simpan').tap()
+
+  await expect(alert(page, mayBeSaved)).toBeVisible()
+  await expect(alert(page, 'senarai terkini tidak dapat dimuatkan')).toBeVisible({ timeout: 20_000 })
+  await expect(entry(page, name)).toHaveCount(0)
+  await page.unroute('**/Listen/channel*')
+  await button(page, 'Cuba Lagi').tap()
+
+  await expect(entry(page, name)).toHaveCount(1, { timeout: 20_000 })
+  await expect(alert(page, 'senarai terkini tidak dapat dimuatkan')).toHaveCount(0)
+  await expect(page.getByLabel('Nama', { exact: true })).toHaveValue(name)
+})
+
 test('a second tap while saving does not save twice', async ({ page }) => {
   const name = uniqueName('Aminah')
   await openPelanggan(page)

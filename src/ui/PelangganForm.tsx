@@ -5,6 +5,7 @@ import {
   MOST_EARLIER_VISITS,
   parsePelanggan,
   TINJAUAN,
+  titleOf,
   type Pelanggan,
   type PelangganDetails,
   type SavePelangganResult,
@@ -14,9 +15,6 @@ import { showPhone } from '../phone.ts'
 import { Field, LongField } from './Field.tsx'
 import { SaveProblemMessage } from './SaveProblemMessage.tsx'
 import { useSave } from './Saves.tsx'
-
-/** What a Pelanggan is called on screen: the name, or the number of someone known only by that. */
-export const titleOf = ({ name, phone }: Pick<Pelanggan, 'name' | 'phone'>) => name ?? showPhone(phone ?? '')
 
 export function PelangganForm(props: {
   /** Null for a new Pelanggan. */

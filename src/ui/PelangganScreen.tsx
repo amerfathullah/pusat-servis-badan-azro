@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
 import type { DataLayer } from '../data/data-layer.ts'
-import { searchPelanggan, type Pelanggan } from '../data/pelanggan.ts'
+import { searchPelanggan, titleOf, type Pelanggan } from '../data/pelanggan.ts'
 import type { LoadProblem } from '../data/reading.ts'
 import { showPhone } from '../phone.ts'
 import { Field } from './Field.tsx'
 import { LoadProblemMessage } from './LoadProblemMessage.tsx'
-import { PelangganForm, titleOf } from './PelangganForm.tsx'
+import { PelangganForm } from './PelangganForm.tsx'
+import { useChanges } from './Saves.tsx'
 import { useOnReturn } from './useOnReturn.ts'
 
 /** Every Pelanggan, where the Pemilik finds one or adds one. */
@@ -25,13 +26,14 @@ export function PelangganScreen({ data }: { data: DataLayer }) {
 
   // Not the whole list each time: the free plan limits how many records are read in a day.
   const load = useCallback(() => void data.pelanggan.load().then(setProblem), [data])
-  useEffect(load, [load])
-  // After a reload that failed, coming back tries that again.
-  useOnReturn(problem ? reload : load)
+  // After a change too, because one whose answer was lost may or may not be in the list.
+  const changes = useChanges()
+  useEffect(load, [load, changes])
+  useOnReturn(load)
 
   return (
     <>
-      <LoadProblemMessage problem={problem} onRetry={reload} />
+      <LoadProblemMessage problem={problem} onRetry={load} />
       {!list && !problem && <p role="status">Memuatkan…</p>}
       {list && (
         <>
@@ -59,14 +61,14 @@ export function PelangganScreen({ data }: { data: DataLayer }) {
               <p className="meta-note">Tekan Muat Semula untuk melihat perubahan daripada peranti lain.</p>
             </>
           )}
-          <Found list={list} typed={typed} onType={setTyped} locked={adding} />
+          <SearchableList list={list} typed={typed} onType={setTyped} locked={adding} />
         </>
       )}
     </>
   )
 }
 
-function Found(props: {
+function SearchableList(props: {
   list: Pelanggan[]
   typed: string
   onType: (typed: string) => void

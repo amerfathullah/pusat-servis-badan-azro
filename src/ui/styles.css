@@ -167,7 +167,7 @@ p {
   text-decoration: none;
 }
 
-.record-link h2 {
+.record-link > span {
   color: var(--primary);
 }
 
@@ -254,10 +254,6 @@ p {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
-}
-
-.choices .button-outline {
-  padding: 8px 12px;
 }
 
 /* The tick says it too, because colour is never the only signal. */

@@ -1,8 +1,8 @@
 import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, writeBatch } from 'firebase/firestore'
 import { beforeEach, expect, test, vi } from 'vitest'
-import type { Pelanggan, PelangganDetails } from '../../src/data/pelanggan.ts'
+import { TINJAUAN, type Pelanggan, type PelangganDetails, type Tinjauan } from '../../src/data/pelanggan.ts'
 import type { SaveProblem, Undo } from '../../src/data/saving.ts'
-import { openApp, openAsPemilik, PEMILIK, seed, STRANGER } from './harness.ts'
+import { adminDb, openApp, openAsPemilik, PEMILIK, seed, STRANGER } from './harness.ts'
 
 type App = Awaited<ReturnType<typeof openAsPemilik>>
 
@@ -80,12 +80,14 @@ test('either the name or the number can be removed later, but not both', async (
   expect(await linesSeenBy(app)).toEqual(['Aminah Contoh'])
 })
 
-test('Tinjauan can be skipped, chosen, changed and cleared', async () => {
+test('Tinjauan can be skipped, changed to each of the six choices, and cleared', async () => {
   const app = await openAsPemilik()
   await saved(app.data.pelanggan.add(AMINAH))
   const id = await idOf(app, AMINAH)
 
-  for (const tinjauan of ['tiktok', 'lain-lain', null] as const) {
+  const choices = Object.keys(TINJAUAN) as Tinjauan[]
+  expect(choices).toHaveLength(6)
+  for (const tinjauan of [...choices, null]) {
     await saved(app.data.pelanggan.edit(id, { ...AMINAH, tinjauan }))
     expect(await listSeenBy(app)).toMatchObject([{ tinjauan }])
   }
@@ -236,6 +238,25 @@ test('opening the list again does not read it again, but asking for changes does
   expect(namesKnownBy(tablet)).toEqual(['Aminah Contoh', 'Budi Contoh'])
 })
 
+test('a list that failed to load again is read once when several things ask for it', async () => {
+  const app = await openAsPemilik()
+  await saved(app.data.pelanggan.add(AMINAH))
+  const id = await idOf(app, AMINAH)
+  await app.connection.cut()
+  expect(await app.data.pelanggan.reload()).toBe('offline')
+  await app.connection.restore()
+  await vi.waitFor(async () => expect(await app.data.pelanggan.open(id)).toBeNull(), 10_000)
+  await saved((await openAsPemilik()).data.pelanggan.add(BUDI))
+  let told = 0
+  app.data.pelanggan.subscribe(() => told++)
+
+  // The app is opened again at the same moment as the internet comes back.
+  expect(await Promise.all([app.data.pelanggan.load(), app.data.pelanggan.load()])).toEqual([null, null])
+
+  expect(namesKnownBy(app)).toEqual(['Aminah Contoh', 'Budi Contoh'])
+  expect(told).toBe(1)
+})
+
 test('changes made on this device show straight away, and so does their Undur', async () => {
   const app = await openAsPemilik()
   await app.data.pelanggan.load()
@@ -318,6 +339,8 @@ test('without internet nothing is saved, then or later, and trying again works',
 
 const REFUSED = { code: 'permission-denied' }
 const NUMBER = '+60123456789'
+/** A number record that nobody uses any more, so only the allowed list keeps it from being deleted. */
+const FREED = '+60111111111'
 const RECORD = { nama: 'Aminah', telefon: null, alamat: null, catatan: null, tinjauan: null, kaliSebelum: 0, versi: 1 }
 
 async function expectClosed(app: Awaited<ReturnType<typeof openApp>>, id: string) {
@@ -328,6 +351,8 @@ async function expectClosed(app: Awaited<ReturnType<typeof openApp>>, id: string
   await expect(getDocs(collection(db, 'nomborTelefon'))).rejects.toMatchObject(REFUSED)
   await expect(setDoc(doc(db, 'pelanggan/baharu'), RECORD)).rejects.toMatchObject(REFUSED)
   await expect(setDoc(doc(db, 'pelanggan', id), { ...RECORD, telefon: NUMBER, versi: 2 })).rejects.toMatchObject(REFUSED)
+  await expect(setDoc(doc(db, 'nomborTelefon/+60198765432'), { pelanggan: id, versi: 1 })).rejects.toMatchObject(REFUSED)
+  await expect(deleteDoc(doc(db, 'nomborTelefon', FREED))).rejects.toMatchObject(REFUSED)
   const removal = writeBatch(db).delete(doc(db, 'pelanggan', id)).delete(doc(db, 'nomborTelefon', NUMBER))
   await expect(removal.commit()).rejects.toMatchObject(REFUSED)
   expect(await app.data.pelanggan.load()).toBe('failed')
@@ -339,6 +364,7 @@ test('every Pelanggan is closed when signed out and to an account that is not al
   const pemilik = await openAsPemilik()
   await saved(pemilik.data.pelanggan.add(AMINAH))
   const id = await idOf(pemilik, AMINAH)
+  await adminDb.doc(`nomborTelefon/${FREED}`).set({ pelanggan: 'tiada', versi: 1 })
 
   const signedOut = await openApp()
   await signedOut.waitForAccess('signed-out')
@@ -350,6 +376,7 @@ test('every Pelanggan is closed when signed out and to an account that is not al
   await expectClosed(stranger, id)
 
   expect(await linesSeenBy(pemilik)).toEqual(['Aminah Contoh +60123456789'])
+  await deleteDoc(doc(pemilik.db, 'nomborTelefon', FREED))
 })
 
 test('a refused load tells the open app that access was lost', async () => {
@@ -421,6 +448,23 @@ test('a number and its Pelanggan are only accepted together and in agreement', a
 
   await writeBatch(app.db).delete(pelanggan).delete(number).commit()
   await saveBoth(app, 'b', NUMBER)
+})
+
+test.each([
+  ['an unknown field', { pelanggan: 'a', versi: 1, nama: 'Aminah' }],
+  ['no version', { pelanggan: 'a' }],
+  ['a version of zero', { pelanggan: 'a', versi: 0 }],
+  ['no Pelanggan', { versi: 1 }],
+])('a number record with %s is refused', async (_name, record) => {
+  const app = await openAsPemilik()
+  const save = (number: object) =>
+    writeBatch(app.db)
+      .set(doc(app.db, 'pelanggan/a'), { ...RECORD, telefon: NUMBER })
+      .set(doc(app.db, 'nomborTelefon', NUMBER), number)
+      .commit()
+
+  await expect(save(record)).rejects.toMatchObject(REFUSED)
+  await save({ pelanggan: 'a', versi: 1 })
 })
 
 test('a Pelanggan who has been changed since they were added cannot be deleted', async () => {

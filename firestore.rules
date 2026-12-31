@@ -19,12 +19,14 @@ service cloud.firestore {
         && data.namaPerniagaan.size() <= 100;
     }
 
+    function isText(value, longest) {
+      return value is string && value.trim().size() > 0 && value.size() <= longest;
+    }
+
     // Whole sen, whole minutes, and a version that Undur uses to notice a newer change.
     function isServis(data) {
       return data.keys().hasOnly(['nama', 'harga', 'tempoh', 'tersembunyi', 'versi'])
-        && data.nama is string
-        && data.nama.trim().size() > 0
-        && data.nama.size() <= 100
+        && isText(data.nama, 100)
         && data.harga is int
         && data.harga > 0
         && data.tempoh is int
@@ -33,10 +35,6 @@ service cloud.firestore {
         && data.tersembunyi is bool
         && data.versi is int
         && data.versi >= 1;
-    }
-
-    function isText(value, longest) {
-      return value is string && value.trim().size() > 0 && value.size() <= longest;
     }
 
     // Null means it was not given, but a name or a phone number is always there.

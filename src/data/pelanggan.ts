@@ -1,8 +1,8 @@
 import { collection, doc, getDocFromServer, getDocsFromServer, type DocumentData, type DocumentReference, type Firestore } from 'firebase/firestore'
-import { parsePhone, phoneSearch } from '../phone.ts'
+import { parsePhone, phoneSearch, showPhone } from '../phone.ts'
 import { createKnownRecords } from './known-records.ts'
-import { askingAnew, type LoadProblem } from './reading.ts'
-import { isOffline, isRefusal, SaveError, type RecordChange, type SaveProblem, type SaveResult, type Saving } from './saving.ts'
+import { askingAnew, loadProblemAfter, type LoadProblem } from './reading.ts'
+import { SaveError, type RecordChange, type SaveProblem, type SaveResult, type Saving } from './saving.ts'
 
 /** The answers to "Dari mana anda mengetahui tentang kami?", in the order they are offered. */
 export const TINJAUAN = {
@@ -30,6 +30,9 @@ export interface Pelanggan {
 
 export type PelangganDetails = Omit<Pelanggan, 'id'>
 
+/** What a Pelanggan is called on screen: the name, or the number of someone known only by that. */
+export const titleOf = ({ name, phone }: Pick<Pelanggan, 'name' | 'phone'>) => name ?? showPhone(phone ?? '')
+
 /** What the Pemilik enters for a Pelanggan. */
 export type TypedPelanggan = Record<Exclude<keyof PelangganDetails, 'tinjauan'>, string> & Pick<Pelanggan, 'tinjauan'>
 
@@ -45,36 +48,38 @@ export function createPelangganList({ db, saving, onRefusal }: { db: Firestore; 
   const numbers = collection(db, 'nomborTelefon')
   const known = createKnownRecords({ read: readPelanggan, order: inListOrder })
   const readAll = askingAnew(() => getDocsFromServer(records))
-  let firstLoad: Promise<LoadProblem | null> | null = null
-  /** Records that may differ from what is known, and are still to be read again. */
-  let doubtful = new Set<string>()
-
-  async function problemAfter(error: unknown): Promise<LoadProblem> {
-    if (isRefusal(error)) await onRefusal()
-    return isOffline(error) ? 'offline' : 'failed'
-  }
+  /** The whole list being read for `load`, so that calls at the same moment share it. */
+  let readingAll: Promise<LoadProblem | null> | null = null
+  /** The last read of the whole list failed, so the one before it is still shown. */
+  let outdated = false
+  /** Records that may differ from what is known, each with the check under way, or null when it is still to be done. */
+  let doubtful = new Map<string, Promise<LoadProblem | null> | null>()
 
   async function reload(): Promise<LoadProblem | null> {
     const question = known.ask()
+    const settled = [...doubtful.keys()]
     try {
       const { docs } = await readAll()
       known.learnAll(question, new Map(docs.map((record) => [record.id, record.data()])))
+      settled.forEach((id) => doubtful.delete(id))
+      outdated = false
       return null
     } catch (error) {
-      return problemAfter(error)
+      outdated = true
+      return loadProblemAfter(error, onRefusal)
     }
   }
 
-  /** The first call reads every Pelanggan. After that, only the few records in doubt. */
+  /** Reads every Pelanggan only when that has not worked yet. After that, only the few records in doubt. */
   async function load(): Promise<LoadProblem | null> {
-    if (!known.list()) {
-      const loading = (firstLoad ??= reload())
-      const problem = await loading
-      if (firstLoad === loading) firstLoad = null
-      return problem
+    if (known.list() && !outdated) {
+      const problems = await Promise.all([...doubtful.keys()].map(recheck))
+      return problems.find((problem) => problem !== null) ?? null
     }
-    await Promise.all([...doubtful].map(open))
-    return null
+    const reading = (readingAll ??= reload())
+    const problem = await reading
+    if (readingAll === reading) readingAll = null
+    return problem
   }
 
   /** Reads one Pelanggan, who can then be found with `get`. */
@@ -83,18 +88,28 @@ export function createPelangganList({ db, saving, onRefusal }: { db: Firestore; 
     try {
       const record = await getDocFromServer(doc(records, id))
       known.learnOne(question, id, record.data() ?? null)
-      doubtful.delete(id)
       return null
     } catch (error) {
-      return problemAfter(error)
+      return loadProblemAfter(error, onRefusal)
     }
   }
 
-  /** After these problems, the database may hold something else than what is known here. */
+  async function recheck(id: string) {
+    const checking = doubtful.get(id) ?? open(id)
+    doubtful.set(id, checking)
+    const problem = await checking
+    if (doubtful.get(id) === checking) {
+      if (problem) doubtful.set(id, null)
+      else doubtful.delete(id)
+    }
+    return problem
+  }
+
+  /** After these problems, the database may hold something else than what is known here. `load` tells if that stays so. */
   function recheckAfter(problem: SaveProblem | null, id: string) {
     if (problem !== 'unsure' && problem !== 'changed' && problem !== 'missing') return
-    doubtful.add(id)
-    void open(id)
+    doubtful.set(id, null)
+    void recheck(id)
   }
 
   async function save(record: DocumentReference, details: PelangganDetails, isNew: boolean): Promise<SavePelangganResult> {
@@ -145,7 +160,7 @@ export function createPelangganList({ db, saving, onRefusal }: { db: Firestore; 
     list: known.list,
     /** Null when the Pelanggan is gone, undefined when not read yet. */
     get: known.get,
-    /** Makes sure the list is there. Safe to call often: it reads the whole list only once. */
+    /** Makes sure the list is there. Safe to call often: once read, the whole list is not read again. */
     load,
     /** Reads every Pelanggan, to see changes from other devices. Resolves to what went wrong, or null. */
     reload,
@@ -154,8 +169,9 @@ export function createPelangganList({ db, saving, onRefusal }: { db: Firestore; 
     edit: (id: string, details: PelangganDetails) => save(doc(records, id), details, false),
     /** For when another person may use this device next. */
     forget() {
-      firstLoad = null
-      doubtful = new Set()
+      readingAll = null
+      outdated = false
+      doubtful = new Map()
       known.forget()
     },
   }

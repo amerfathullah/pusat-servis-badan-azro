@@ -1,5 +1,15 @@
+import { isOffline, isRefusal, SaveError } from './saving.ts'
+
 /** Why a list or record could not be loaded. */
 export type LoadProblem = 'offline' | 'failed'
+
+/** What to tell the Pemilik after a load failed. A refusal can also mean that access is gone, so `onRefusal` hears of it. */
+export async function loadProblemAfter(error: unknown, onRefusal: () => Promise<void>): Promise<LoadProblem> {
+  if (isRefusal(error)) await onRefusal()
+  // A load can also save something first, as when it creates a list.
+  const offline = error instanceof SaveError ? error.problem !== 'failed' : isOffline(error)
+  return offline ? 'offline' : 'failed'
+}
 
 /**
  * Makes every call ask the database anew. Firebase lets a read join one of the

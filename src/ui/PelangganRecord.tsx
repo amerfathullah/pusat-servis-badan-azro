@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { Link, useParams } from 'react-router'
 import type { DataLayer } from '../data/data-layer.ts'
-import { TINJAUAN, type Pelanggan } from '../data/pelanggan.ts'
+import { TINJAUAN, titleOf, type Pelanggan } from '../data/pelanggan.ts'
 import type { LoadProblem } from '../data/reading.ts'
 import { showPhone } from '../phone.ts'
 import { LoadProblemMessage } from './LoadProblemMessage.tsx'
-import { PelangganForm, titleOf } from './PelangganForm.tsx'
+import { PelangganForm } from './PelangganForm.tsx'
 import { useOnReturn } from './useOnReturn.ts'
 
 /** One Pelanggan's details, where the Pemilik changes them. */
@@ -34,11 +34,10 @@ function Details({ data, id }: { data: DataLayer; id: string }) {
     window.scrollTo(0, 0)
   }, [])
 
-
   return (
     <>
       <h1>{shown ? titleOf(shown) : 'Pelanggan'}</h1>
-      <LoadProblemMessage problem={problem} onRetry={check} />
+      <LoadProblemMessage what="Maklumat" problem={problem} onRetry={check} />
       {editing ? (
         <PelangganForm
           initial={editing}

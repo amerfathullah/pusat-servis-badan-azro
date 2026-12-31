@@ -1,8 +1,10 @@
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
+import { setTimeout as delay } from 'node:timers/promises'
 
 /** A connection to the Firestore emulator that a test can cut, like losing internet. */
 export async function openConnection() {
   const sockets = new Set<Socket>()
+  const answers = new Map<Socket, Socket>()
   const server = createServer((client) => {
     const upstream = connect(8080, '127.0.0.1')
     for (const [socket, other] of [[client, upstream], [upstream, client]] as const) {
@@ -10,9 +12,11 @@ export async function openConnection() {
       socket.on('error', () => socket.destroy())
       socket.on('close', () => {
         sockets.delete(socket)
+        answers.delete(socket)
         other.destroy()
       })
     }
+    answers.set(upstream, client)
     client.pipe(upstream).pipe(client)
   })
   const listen = (port: number) => new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve))
@@ -24,5 +28,16 @@ export async function openConnection() {
       server.close(() => resolve())
       sockets.forEach((socket) => socket.destroy())
     })
-  return { port, cut, restore: () => listen(port) }
+
+  /** Keeps answers from reaching the app, like a slow connection, until the returned function runs. */
+  const holdAnswers = () => {
+    answers.forEach((client, upstream) => upstream.unpipe(client))
+    return () => answers.forEach((client, upstream) => upstream.pipe(client))
+  }
+  /** Resolves once the database has answered while answers are held. */
+  const answerHeld = async () => {
+    while (![...answers.keys()].some((upstream) => upstream.readableLength > 0)) await delay(10)
+    await delay(200)
+  }
+  return { port, cut, restore: () => listen(port), holdAnswers, answerHeld }
 }

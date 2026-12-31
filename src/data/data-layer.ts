@@ -2,6 +2,7 @@ import { FirebaseError } from 'firebase/app'
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type Auth } from 'firebase/auth'
 import { doc, getDocFromServer, type Firestore } from 'firebase/firestore'
 import type { Clock } from '../clock.ts'
+import { askingAnew } from './reading.ts'
 import { createSaving, isOffline, isRefusal } from './saving.ts'
 import { createServisList } from './servis.ts'
 
@@ -45,10 +46,10 @@ export function createDataLayer({ auth, db, clock }: { auth: Auth; db: Firestore
     listeners.forEach((listener) => listener())
   }
 
-  async function readSettings(): Promise<Settings> {
+  const readSettings = askingAnew(async (): Promise<Settings> => {
     const record = await getDocFromServer(settingsRecord)
     return { businessName: record.get('namaPerniagaan') ?? null }
-  }
+  })
 
   /** Asks the database again, because only the access rules know who is allowed. */
   async function recheckAccess() {

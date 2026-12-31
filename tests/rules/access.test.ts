@@ -54,6 +54,20 @@ test('checking again does not forget that access was lost', async () => {
   expect(app.data.access()).toEqual({ status: 'refused', email: PEMILIK, lost: true })
 })
 
+test('a check does not settle for the answer to an earlier one', async () => {
+  const app = await openAsPemilik()
+  const release = app.connection.holdAnswers()
+  const earlier = app.data.recheckAccess()
+  await app.connection.answerHeld()
+  await seed([])
+
+  const later = app.data.recheckAccess()
+  release()
+  await Promise.all([earlier, later])
+
+  expect(app.data.access()).toEqual({ status: 'refused', email: PEMILIK, lost: true })
+})
+
 test('losing internet does not hide that access was lost', async () => {
   const app = await openAsPemilik()
   await seed([])

@@ -1,5 +1,6 @@
 import { collection, doc, getDocsFromServer, type DocumentData, type DocumentSnapshot, type Firestore } from 'firebase/firestore'
 import { parseRinggit } from '../money.ts'
+import { askingAnew } from './reading.ts'
 import { isOffline, isRefusal, SaveError, type SaveResult, type Saving } from './saving.ts'
 
 export interface Servis {
@@ -46,6 +47,7 @@ const STARTING_IDS = [...STARTING_LIST.keys()]
 
 export function createServisList({ db, saving, onRefusal }: { db: Firestore; saving: Saving; onRefusal: () => Promise<void> }) {
   const records = collection(db, 'servis')
+  const readAll = askingAnew(() => getDocsFromServer(records))
 
   /** These can never be deleted, so finding one means the list was already created. */
   function createStartingList() {
@@ -69,10 +71,10 @@ export function createServisList({ db, saving, onRefusal }: { db: Firestore; sav
     /** The list from the database. The first load ever also creates it. */
     async load(): Promise<ServisList | { problem: LoadProblem }> {
       try {
-        let found = await getDocsFromServer(records)
+        let found = await readAll()
         if (found.empty) {
           await createStartingList()
-          found = await getDocsFromServer(records)
+          found = await readAll()
         }
         const servis = found.docs.map(readServis).sort(inListOrder)
         return { problem: null, servis, pakejPenuh: pakejPenuhIn(servis) }

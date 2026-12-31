@@ -37,6 +37,8 @@ test('losing access while the app is open explains it and offers sign-in again',
   await openSignedIn(page, email)
   await tab(page, 'Lagi').tap()
   await tab(page, 'Kewangan').tap()
+  // Until Kewangan is on screen, going back is not a move that the app would check.
+  await expect(page.getByRole('heading', { level: 1, name: 'Kewangan' })).toBeVisible()
 
   await disallow(email)
   // Back, not a tab: the app may already have noticed and taken the tabs away.

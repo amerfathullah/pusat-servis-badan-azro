@@ -240,6 +240,22 @@ test('reopening never resets a hidden entry or brings back a deleted one', async
   expect(await linesSeenBy(await openAsPemilik())).toEqual(STARTING_LIST.map((line) => `${line} hidden`))
 })
 
+test('loading again does not settle for the answer to an earlier load', async () => {
+  const phone = await openAsPemilik()
+  const tablet = await openAsPemilik()
+  await listSeenBy(phone)
+  const release = phone.connection.holdAnswers()
+  const earlier = phone.data.servis.load()
+  await phone.connection.answerHeld()
+  await saved(tablet.data.servis.hide(BEKAM))
+
+  const later = linesSeenBy(phone)
+  release()
+  await earlier
+
+  expect(await later).toEqual(STARTING_LIST.with(2, 'Bekam 5000 60 hidden'))
+})
+
 test('without internet nothing is saved, then or later, and trying again works', async () => {
   const app = await openAsPemilik()
   await listSeenBy(app)

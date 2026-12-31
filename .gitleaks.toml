@@ -1,0 +1,13 @@
+# Used by scripts/scan-secrets.sh.
+minVersion = "v8.25.0"
+
+[extend]
+useDefault = true
+
+# Firebase's web key is public by design: every visitor's browser receives it.
+# Only a line that holds nothing but that key, under the name this project uses, is let through.
+[[allowlists]]
+description = "Firebase web key"
+targetRules = ["gcp-api-key", "generic-api-key"]
+regexTarget = "line"
+regexes = ['''^\s*(?:VITE_)?FIREBASE_API_KEY\s*[:=]\s*['"]?AIza[\w-]{35}['"]?\s*$''']

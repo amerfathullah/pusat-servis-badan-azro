@@ -46,22 +46,25 @@ export function PelangganHistory(props: {
           {Boolean(earlierVisits) && (
             <p className="meta-note">Servis terdahulu hanya ditambah kepada Kali Servis, kerana butirannya tidak direkodkan.</p>
           )}
-          {history.visits.length > 0 && (
-            <ul className="records" aria-label="Temu Janji Selesai">
-              {history.visits.map((visit) => (
-                <li key={visit.id}>
-                  <Link to={`${TEMU_JANJI}/${visit.id}`} state={{ from: pathname }} className="record-link">
-                    <div>
-                      <h3>
-                        {showDate(visit.date)} ({showWeekday(visit.date)})
-                      </h3>
-                      {visit.servis.map(({ name }) => name).join(', ')}
-                    </div>
-                    <span aria-hidden="true">›</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+          {history.newestFirst.length > 0 && (
+            <>
+              <h2 id="temu-janji-selesai">Temu Janji Selesai</h2>
+              <ul className="records" aria-labelledby="temu-janji-selesai">
+                {history.newestFirst.map(({ id, date, servis }) => (
+                  <li key={id}>
+                    <Link to={`${TEMU_JANJI}/${id}`} state={{ from: pathname }} className="record-link">
+                      <div>
+                        <h3>
+                          {showDate(date)} ({showWeekday(date)})
+                        </h3>
+                        {servis.map(({ name }) => name).join(', ')}
+                      </div>
+                      <span aria-hidden="true">›</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </>
       )}

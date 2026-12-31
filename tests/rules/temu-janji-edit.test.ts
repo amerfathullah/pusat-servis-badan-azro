@@ -393,9 +393,11 @@ test('the most Servis allowed can be edited, moved and given to someone new in o
 
   // With as many before the edit as after it, there is the most to compare. Tidak Hadir is the
   // last outcome that the access rules look for, and it can only move to an earlier month.
+  // The counts and the counter are changed rather than created or deleted, which takes more checks.
   await saved(edit(app, before.id, { servis, pakejPenuh, time: '08:00' }))
+  await book(app, { pelanggan: before.pelanggan, date: '2026-11-29' })
   await saved(mark(app, before.id, 'tidak-hadir'))
   const undoFull = await saved(edit(app, before.id, { servis, pakejPenuh, pelanggan: AMINAH, date: '2026-11-30' }))
-  expect(app.data.temuJanji.get(before.id)).toMatchObject({ outcome: 'tidak-hadir', bilangan: 1 })
+  expect(app.data.temuJanji.get(before.id)).toMatchObject({ outcome: 'tidak-hadir', bilangan: 2 })
   expect(await undoFull()).toBeNull()
 })

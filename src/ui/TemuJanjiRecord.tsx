@@ -10,7 +10,7 @@ import { LoadProblemMessage } from './LoadProblemMessage.tsx'
 import { MarkOutcome } from './MarkOutcome.tsx'
 import { priceAndTime } from './priceAndTime.ts'
 import { useSave } from './Saves.tsx'
-import { Status } from './Status.tsx'
+import { StatusBadge } from './StatusBadge.tsx'
 import { TemuJanjiForm } from './TemuJanjiForm.tsx'
 import { useIsOpen } from './useIsOpen.ts'
 import { useNewestDetails } from './useNewestDetails.ts'
@@ -93,7 +93,7 @@ function Saved({ data, temuJanji }: { data: DataLayer; temuJanji: TemuJanji }) {
   const status = statusOf(temuJanji, useNow(data))
   return (
     <dl className="details">
-      {status && <Detail label="Status" value={<Status word={status} />} />}
+      {status && <Detail label="Status" value={<StatusBadge status={status} />} />}
       <Detail label="Pelanggan" value={pelanggan ? <Who pelanggan={pelanggan} /> : title} />
       <Detail label="Tarikh" value={`${showDate(date)} (${showWeekday(date)})`} />
       <Detail label="Masa" value={showTime(time)} />

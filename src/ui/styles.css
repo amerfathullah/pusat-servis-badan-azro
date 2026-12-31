@@ -13,6 +13,7 @@
   --on-primary: #ffffff;
   --charcoal: #1e1e1e;
   --accent: #ae0606;
+  --on-accent: #ffffff;
   --canvas: #ffffff;
   --chrome: #f5f6f6;
   --band: #eaecec;
@@ -247,6 +248,10 @@ a.button-outline {
   margin-top: 40px;
 }
 
+.history .records {
+  margin-top: 0;
+}
+
 /* An address keeps the lines it was typed with. */
 .details dd,
 .history dd {
@@ -262,6 +267,11 @@ a.button-outline {
   color: var(--ink);
   font-size: 14px;
   line-height: 21px;
+}
+
+.badge-accent {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .form {

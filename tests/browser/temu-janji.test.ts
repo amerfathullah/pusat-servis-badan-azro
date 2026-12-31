@@ -330,6 +330,8 @@ test('everything that can be tapped is at least 44px, and nothing runs off the s
   await expectLargeTargets(page)
   await button(page, 'Simpan').tap()
   await expect(button(page, 'Undur')).toBeVisible()
+  // The message shows just before the form closes, and what is gone has no size.
+  await expect(form(page)).toHaveCount(0)
   await expectLargeTargets(page)
   const message = (await page.locator('.toast').boundingBox())!
   expect(message.y + message.height).toBeLessThanOrEqual((await create(page).boundingBox())!.y)

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import type { DataLayer } from '../data/data-layer.ts'
 import type { LoadProblem } from '../data/reading.ts'
-import { isCounted, type TemuJanji } from '../data/temu-janji.ts'
+import { countsInMonth, type TemuJanji } from '../data/temu-janji.ts'
 import { columnOf, datesIn, isDate, isMonth, monthAfter, monthOf, partsOf, showDate, showMonth, showWeekday, WEEKDAYS } from '../dates.ts'
 import { Field } from './Field.tsx'
 import { LoadProblemMessage } from './LoadProblemMessage.tsx'
@@ -117,7 +117,7 @@ function Calendar({ list, month, day, today }: { list: TemuJanji[]; month: strin
       </div>
       <ol>
         {datesIn(month).map((date) => {
-          const count = list.filter((temuJanji) => temuJanji.date === date && isCounted(temuJanji)).length
+          const count = list.filter((temuJanji) => temuJanji.date === date && countsInMonth(temuJanji)).length
           const number = Number(date.slice(8))
           const name = `${showWeekday(date)}, ${number} ${partsOf(date).month}`
           return (

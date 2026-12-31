@@ -6,11 +6,11 @@ import { showDate, showTime } from '../dates.ts'
 import { showSen } from '../money.ts'
 import { MarkOutcome } from './MarkOutcome.tsx'
 import { TEMU_JANJI } from './paths.ts'
-import { Status } from './Status.tsx'
+import { StatusBadge } from './StatusBadge.tsx'
 import { useNow } from './useNow.ts'
 import { usePelanggan } from './usePelanggan.ts'
 
-interface Shown {
+interface EntryOptions {
   data: DataLayer
   withDate?: boolean
   /** Offers to record the outcome of each. */
@@ -18,17 +18,17 @@ interface Shown {
 }
 
 /** Some Temu Janji in the order given, each of which opens. */
-export function TemuJanjiEntries({ list, ...shown }: Shown & { list: TemuJanji[] }) {
+export function TemuJanjiEntries({ list, ...options }: EntryOptions & { list: TemuJanji[] }) {
   return (
     <ul className="records">
       {list.map((temuJanji) => (
-        <Entry key={temuJanji.id} temuJanji={temuJanji} {...shown} />
+        <Entry key={temuJanji.id} temuJanji={temuJanji} {...options} />
       ))}
     </ul>
   )
 }
 
-function Entry({ data, temuJanji, withDate, withMarking }: Shown & { temuJanji: TemuJanji }) {
+function Entry({ data, temuJanji, withDate, withMarking }: EntryOptions & { temuJanji: TemuJanji }) {
   const { id, date, time, bilangan, jumlah } = temuJanji
   const { pathname } = useLocation()
   const { title } = usePelanggan(data, temuJanji)
@@ -46,7 +46,7 @@ function Entry({ data, temuJanji, withDate, withMarking }: Shown & { temuJanji: 
           <div>
             {showSen(jumlah)} · Bilangan {bilangan}
           </div>
-          {status && <Status word={status} />}
+          {status && <StatusBadge status={status} />}
         </div>
         <span aria-hidden="true">›</span>
       </Link>

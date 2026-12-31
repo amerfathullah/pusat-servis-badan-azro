@@ -42,6 +42,9 @@ export function createKnownRecords<T>({ read, order }: { read: (id: string, data
   }
 
   function learn(id: string, data: DocumentData | null) {
+    const known = records.get(id)
+    // Every change gives a higher version, so this is no news, and must not make a later answer that it is gone look old.
+    if (known?.value && data?.versi === known.version) return
     records.set(id, { value: data && read(id, data), version: data?.versi ?? 0, learntAt: ++time })
   }
 
@@ -49,27 +52,33 @@ export function createKnownRecords<T>({ read, order }: { read: (id: string, data
   function isOlder(question: Question, id: string, data: DocumentData | null) {
     const known = records.get(id)
     if (!known) return false
-    // A record only leaves a part by changing, so the version it had there is out of date. That it is gone is news.
-    if (known.value === undefined) return data !== null && data.versi <= known.version
+    // A record mostly leaves a part by changing, so what is not newer is out of date, unless it was asked for since.
+    // That it is gone is news.
+    if (known.value === undefined) {
+      return data !== null && (data.versi < known.version || (data.versi === known.version && known.learntAt > question.askedAt))
+    }
     if (!data || known.value === null) return known.learntAt > question.askedAt
     return data.versi < known.version
   }
 
-  /** Takes in an answer that names every record of a part. What it leaves out is `missing` from there, and given back by id. */
+  /**
+   * Takes in an answer that names every record of a part. What it leaves out is `missing` from there, unless something
+   * newer is known. Either way its id is given back.
+   */
   function learnList(question: Question, { name, covers }: Part<T>, answer: Map<string, DocumentData>, missing: null | undefined): string[] {
     if (question.about !== records) return []
-    const left: string[] = []
+    const leftOut: string[] = []
     for (const [id, data] of answer) {
       if (!isOlder(question, id, data)) learn(id, data)
     }
     for (const [id, { value, version }] of records) {
-      if (value === null || value === undefined || answer.has(id) || !covers(value) || isOlder(question, id, null)) continue
-      records.set(id, { value: missing, version, learntAt: ++time })
-      left.push(id)
+      if (value === null || value === undefined || answer.has(id) || !covers(value)) continue
+      leftOut.push(id)
+      if (!isOlder(question, id, null)) records.set(id, { value: missing, version, learntAt: ++time })
     }
     partsRead.add(name)
     announce()
-    return left
+    return leftOut
   }
 
   return {
@@ -93,8 +102,8 @@ export function createKnownRecords<T>({ read, order }: { read: (id: string, data
       learnList(question, { name: ALL, covers: () => true }, answer, null),
 
     /**
-     * The database answered with every record of one part. It says nothing about any other, so the ids it gives back,
-     * of those no longer in this part, have to be asked for to know where they are now.
+     * The database answered with every record of one part. It says nothing about any other. So those that seemed to be
+     * in this part but were left out, whose ids it gives back, have to be asked for to know what they are now.
      */
     learnPart: (question: Question, part: Part<T>, answer: Map<string, DocumentData>) =>
       learnList(question, part, answer, undefined),

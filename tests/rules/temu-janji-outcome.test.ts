@@ -6,6 +6,7 @@ import {
   BEKAM,
   countsByName,
   edit,
+  edited,
   linesSeenBy,
   malaysia,
   mark,
@@ -162,6 +163,18 @@ test.each(['selesai', 'tidak-hadir'] as const)('a %s cannot be moved to a start 
   await saved(mark(app, id, null))
   await saved(edit(app, id, { date: '2027-01-01' }))
   expect(app.data.temuJanji.get(id)).toMatchObject({ date: '2027-01-01', outcome: null })
+})
+
+test('a move refused for an outcome that another device recorded shows that outcome, so that it can be cleared', async () => {
+  const [phone, tablet] = [await open(malaysia('2026-12-15 15:00')), await open(malaysia('2026-12-15 15:00'))]
+  await book(phone)
+  const shown = await onlyOne(phone)
+  await saved(mark(tablet, shown.id, 'selesai'))
+
+  const moved = edited(shown, { date: '2027-01-01' })
+  expect(await phone.data.temuJanji.edit(shown.id, moved)).toEqual({ problem: 'has-outcome' })
+
+  await expect.poll(() => phone.data.temuJanji.get(shown.id)).toMatchObject({ outcome: 'selesai' })
 })
 
 test('a Batal can be moved to a time still to come, and stays Batal', async () => {

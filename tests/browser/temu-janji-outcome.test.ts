@@ -10,7 +10,7 @@ import {
   tab,
   uniqueName,
 } from './azro.ts'
-import { book, dateIn, day, detail, entry, field, fill, monthDay, open, openMonth, ownMonth, setClock, shown, title } from './temu-janji-helpers.ts'
+import { book, dateIn, day, detail, entry, field, fill, monthDay, open, openMonth, setClock, shown, title } from './temu-janji-helpers.ts'
 
 // Like the other tests, each books a Pelanggan of its own, because all share one database.
 
@@ -38,7 +38,8 @@ test('a Belum Disahkan is marked Selesai on Hari Ini, seen in the history of the
   await entry(page, name).getByRole('link').tap()
   await expect(detail(page, 'Kali Servis')).toHaveText('1')
   await expect(detail(page, 'Servis diterima')).toHaveText('Urutan Refleksologi · 1 kali')
-  await expect(entry(page, '29/02/2024')).toContainText('Urutan Refleksologi')
+  await expect(page.getByRole('list', { name: 'Temu Janji Selesai' })).toContainText('Urutan Refleksologi')
+  await expect(entry(page, '29/02/2024')).toHaveCount(1)
   await expectLargeTargets(page)
 
   await entry(page, '29/02/2024').getByRole('link').tap()
@@ -104,22 +105,22 @@ test("one from today moves up when its session ends, with the app still open, an
   await expect(entry(page, name).getByRole('button')).toHaveCount(0)
 })
 
-test('a Batal is listed with its word in the month view, but not counted', async ({ page }) => {
-  const [batal, other] = [uniqueName('Aminah'), uniqueName('Budi')]
-  const month = ownMonth(5)
+test('a Batal and a Tidak Hadir are listed with their word in the month view, but not counted', async ({ page }) => {
+  const names = [uniqueName('Aminah'), uniqueName('Budi'), uniqueName('Citra'), uniqueName('Dahlia')] as const
+  const outcomes = ['Batal', 'Tidak Hadir', 'Selesai'] as const
+  // An earlier month that no other test books in, for each of the two sizes.
+  const month = test.info().project.name === 'phone' ? '2021-03' : '2022-03'
   await openSignedIn(page, PEMILIK)
-  await book(page, { date: `${month}-20`, time: '09:00', name: batal })
-  await book(page, { date: `${month}-20`, time: '10:00', name: other })
-  await expect(entry(page, batal)).toBeVisible()
-  await open(page, batal)
-  await button(page, 'Batal').tap()
-  await expect(detail(page, 'Status')).toHaveText('Batal')
+  for (const name of names) await book(page, { date: `${month}-20`, time: '09:00', name })
+  for (const [index, outcome] of outcomes.entries()) {
+    await mark(page, names[index]!, outcome).tap()
+    await expect(entry(page, names[index]!)).toHaveCount(0)
+  }
 
   await openMonth(page, month)
-  await expect(monthDay(page, 20)).toHaveAccessibleName(/, 1 Temu Janji$/)
+  await expect(monthDay(page, 20)).toHaveAccessibleName(/, 2 Temu Janji$/)
   await monthDay(page, 20).tap()
-  await expect(entry(page, batal)).toContainText('Batal')
-  await expect(entry(page, other)).not.toContainText('Batal')
+  for (const [index, word] of [...outcomes, 'Belum Disahkan'].entries()) await expect(entry(page, names[index]!)).toContainText(word)
 })
 
 test('a Selesai is not moved to a time still to come, and what was typed is kept', async ({ page }) => {

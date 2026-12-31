@@ -14,14 +14,14 @@ const FOUR = [
 ]
 const PAKEJ_PENUH = { ...BEKAM, id: 'pakej-penuh', name: 'Pakej Penuh', price: 15000, minutes: 180 }
 
-/** The history as the page of a Pelanggan shows it once it was loaded: Kali Servis, each Servis received, and the visits. */
+/** The history as the page of a Pelanggan shows it once it was loaded: Kali Servis, each Servis received, and the Selesai Temu Janji. */
 function shownBy(app: App, id: string) {
   const { earlierVisits } = app.data.pelanggan.get(id)!
-  const { kaliServis, received, visits } = historyOf(app.data.temuJanji.servedTo(id)!, earlierVisits)
+  const { kaliServis, received, newestFirst } = historyOf(app.data.temuJanji.servedTo(id)!, earlierVisits)
   return {
     kaliServis,
     received: received.map(({ name, times }) => `${name} ${times}`),
-    visits: visits.map(({ date, servis }) => `${date}: ${servis.map(({ name }) => name).join(', ')}`),
+    served: newestFirst.map(({ date, servis }) => `${date}: ${servis.map(({ name }) => name).join(', ')}`),
   }
 }
 
@@ -47,7 +47,7 @@ test('only Selesai counts, and earlier visits add to Kali Servis alone', async (
   const absent = await bookOn(app, '2026-12-03', { pelanggan })
   await bookOn(app, '2026-12-04', { pelanggan })
   const someoneElse = await bookOn(app, '2026-12-05')
-  expect(await historySeenBy(app, pelanggan)).toEqual({ kaliServis: 12, received: [], visits: [] })
+  expect(await historySeenBy(app, pelanggan)).toEqual({ kaliServis: 12, received: [], served: [] })
 
   await saved(mark(app, first, 'selesai'))
   await saved(mark(app, second, 'selesai'))
@@ -55,13 +55,13 @@ test('only Selesai counts, and earlier visits add to Kali Servis alone', async (
   await saved(mark(app, absent, 'tidak-hadir'))
   await saved(mark(app, someoneElse, 'selesai'))
 
-  const expected = { kaliServis: 14, received: ['Bekam 2', 'Sauna 1'], visits: ['2026-12-01: Bekam', '2024-02-29: Bekam, Sauna'] }
+  const expected = { kaliServis: 14, received: ['Bekam 2', 'Sauna 1'], served: ['2026-12-01: Bekam', '2024-02-29: Bekam, Sauna'] }
   // Straight away on this device, and once loaded on another.
   expect(shownBy(app, pelanggan)).toEqual(expected)
   expect(await historySeenBy(await open(), pelanggan)).toEqual(expected)
 })
 
-test('Pakej Penuh counts as one visit with its four Servis', async () => {
+test('Pakej Penuh counts once towards Kali Servis, with its four Servis', async () => {
   const app = await open()
   const { id: pelanggan } = await addPelanggan(app, AMINAH)
   await saved(mark(app, await bookOn(app, '2026-12-01', { pelanggan, servis: FOUR, pakejPenuh: PAKEJ_PENUH }), 'selesai'))
@@ -70,7 +70,7 @@ test('Pakej Penuh counts as one visit with its four Servis', async () => {
   expect(await historySeenBy(app, pelanggan)).toEqual({
     kaliServis: 2,
     received: ['Sauna 2', 'Bekam 1', 'Urutan Refleksologi 1', 'Urutan Seluruh Badan 1'],
-    visits: ['2026-12-02: Sauna', '2026-12-01: Urutan Seluruh Badan, Urutan Refleksologi, Bekam, Sauna'],
+    served: ['2026-12-02: Sauna', '2026-12-01: Urutan Seluruh Badan, Urutan Refleksologi, Bekam, Sauna'],
   })
 })
 
@@ -83,7 +83,7 @@ test('a Servis that was renamed is still counted as one, by its newest name', as
   expect(await historySeenBy(app, pelanggan)).toEqual({
     kaliServis: 2,
     received: ['Bekam Angin 2'],
-    visits: ['2026-12-02: Bekam Angin', '2026-12-01: Bekam'],
+    served: ['2026-12-02: Bekam Angin', '2026-12-01: Bekam'],
   })
 })
 
@@ -93,9 +93,9 @@ test('correcting or clearing an outcome, moving, giving to someone else, deletin
   const { id: budi } = await addPelanggan(app, BUDI)
   const id = await bookOn(app, '2026-12-01', { pelanggan: aminah })
   await saved(mark(app, id, 'selesai'))
-  const served = { kaliServis: 4, received: ['Bekam 1'], visits: ['2026-12-01: Bekam'] }
-  const none = { kaliServis: 3, received: [], visits: [] }
-  const nobody = { kaliServis: 0, received: [], visits: [] }
+  const once = { kaliServis: 4, received: ['Bekam 1'], served: ['2026-12-01: Bekam'] }
+  const none = { kaliServis: 3, received: [], served: [] }
+  const nobody = { kaliServis: 0, received: [], served: [] }
   await historySeenBy(app, aminah)
   await historySeenBy(app, budi)
 
@@ -103,21 +103,21 @@ test('correcting or clearing an outcome, moving, giving to someone else, deletin
     expect([shownBy(app, aminah), shownBy(app, budi)]).toEqual([ofAminah, ofBudi])
     expect([await historySeenBy(tablet, aminah), await historySeenBy(tablet, budi)]).toEqual([ofAminah, ofBudi])
   }
-  await expectBoth(served, nobody)
+  await expectBoth(once, nobody)
 
   const changes = [
     [() => mark(app, id, 'batal'), none, nobody],
     [() => mark(app, id, 'tidak-hadir'), none, nobody],
     [() => mark(app, id, null), none, nobody],
-    [() => edit(app, id, { date: '2025-12-31' }), { ...served, visits: ['2025-12-31: Bekam'] }, nobody],
-    [() => edit(app, id, { pelanggan: budi }), none, { ...served, kaliServis: 1 }],
+    [() => edit(app, id, { date: '2025-12-31' }), { ...once, served: ['2025-12-31: Bekam'] }, nobody],
+    [() => edit(app, id, { pelanggan: budi }), none, { ...once, kaliServis: 1 }],
     [() => app.data.temuJanji.remove(id), none, nobody],
   ] as const
   for (const [change, ofAminah, ofBudi] of changes) {
     const undo = await saved(change())
     await expectBoth(ofAminah, ofBudi)
     expect(await undo()).toBeNull()
-    await expectBoth(served, nobody)
+    await expectBoth(once, nobody)
   }
 })
 
@@ -128,7 +128,7 @@ test("opening a Pelanggan reads no one else's Temu Janji", async () => {
   await saved(mark(phone, await bookOn(phone, '2026-12-02', { servis: [{ ...BEKAM, name: 'Servis Budi' }] }), 'selesai'))
   const answers = tablet.connection.recordAnswers()
 
-  expect(await historySeenBy(tablet, aminah)).toMatchObject({ visits: ['2026-12-01: Servis Aminah'] })
+  expect(await historySeenBy(tablet, aminah)).toMatchObject({ served: ['2026-12-01: Servis Aminah'] })
 
   expect(answers()).toContain('Servis Aminah')
   expect(answers()).not.toContain('Servis Budi')
@@ -145,7 +145,7 @@ test('one corrected on another device leaves the history, but not the month that
   expect(await historySeenBy(phone, aminah)).toMatchObject({ kaliServis: 1 })
   await saved(mark(tablet, id, 'batal'))
 
-  expect(await historySeenBy(phone, aminah)).toMatchObject({ kaliServis: 0, visits: [] })
+  expect(await historySeenBy(phone, aminah)).toMatchObject({ kaliServis: 0, served: [] })
 
   expect(phone.data.temuJanji.inMonth('2026-12')).toMatchObject([{ id, outcome: 'batal' }])
 })

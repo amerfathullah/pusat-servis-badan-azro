@@ -9,7 +9,7 @@ import { PelangganForm } from './PelangganForm.tsx'
 import { PelangganHistory } from './PelangganHistory.tsx'
 import { useNewestDetails } from './useNewestDetails.ts'
 
-/** One Pelanggan's details and history, where the Pemilik changes them. */
+/** One Pelanggan's details, where the Pemilik changes them, and history. */
 export function PelangganRecord({ data }: { data: DataLayer }) {
   const { id = '' } = useParams()
   return (

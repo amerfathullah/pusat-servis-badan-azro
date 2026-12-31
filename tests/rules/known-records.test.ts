@@ -145,3 +145,40 @@ test('a record that was asked for is known to be gone, also when an answer about
 
   expect(known.get('a')).toBeNull()
 })
+
+test('a record that a search missed can be asked for again, and is taken in although it did not change', () => {
+  const known = openEmpty()
+  const record = answerOf({ a: { nama: 'Aminah', versi: 1 } })
+  known.learnPart(known.ask(), startingWith('A'), record)
+  const slow = known.ask()
+
+  expect(known.learnPart(known.ask(), startingWith('A'), answerOf({}))).toEqual(['a'])
+  known.learnOne(slow, 'a', record.get('a')!)
+  expect(known.get('a')).toBeUndefined()
+
+  known.learnOne(known.ask(), 'a', record.get('a')!)
+  expect(known.get('a')).toBe('Aminah')
+})
+
+test('a record that two searches of one load disagree about is given back, to be asked for', () => {
+  const known = openEmpty()
+  const load = known.ask()
+  known.learnPart(load, { name: 'everyone', covers: () => true }, answerOf({ a: { nama: 'Aminah', versi: 1 } }))
+
+  // It changed between the two, so neither tells what it is now.
+  expect(known.learnPart(load, startingWith('A'), answerOf({}))).toEqual(['a'])
+
+  expect(known.get('a')).toBe('Aminah')
+})
+
+test('a record that is gone does not stay because a slow answer still had it', () => {
+  const { known, answer } = openList()
+  const slow = known.ask()
+  const newer = known.ask()
+
+  known.learnAll(slow, answer)
+  known.learnOne(newer, 'a', null)
+
+  expect(known.get('a')).toBeNull()
+  expect(known.list()).toEqual(['Budi'])
+})

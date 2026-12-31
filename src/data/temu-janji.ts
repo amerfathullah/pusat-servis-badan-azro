@@ -114,9 +114,10 @@ export function createTemuJanjiList({ db, saving, pelanggan, servis, now, onRefu
       const people = new Set(answers.flatMap(({ found }) => [...found.values()].map((data): string => data.pelanggan)))
       const problem = await openAll([...people], pelanggan.open)
       if (problem) return problem
-      const left = answers.flatMap(({ part, found }) => known.learnPart(question, part, found))
-      // Another device moved, marked or deleted these. Other lists still need them, as they are now.
-      return openAll(left, open)
+      const leftOut = answers.flatMap(({ part, found }) => known.learnPart(question, part, found))
+      // Another device moved, marked or deleted these, or they were saved before there were outcomes, which the search
+      // for those without one cannot find. Other lists still need them, as they are now.
+      return openAll(leftOut, open)
     } catch (error) {
       return loadProblemAfter(error, onRefusal)
     }
@@ -176,7 +177,7 @@ export function createTemuJanjiList({ db, saving, pelanggan, servis, now, onRefu
 
   /** After these problems, the database may hold something else than what is known here. */
   function recheckAfter(problem: SaveProblem | null, { id }: DocumentReference) {
-    if (problem === 'unsure' || problem === 'changed' || problem === 'missing') void open(id)
+    if (problem === 'unsure' || problem === 'changed' || problem === 'missing' || problem === 'has-outcome') void open(id)
   }
 
   /** Makes a change to a Temu Janji that was already saved. */
@@ -377,14 +378,17 @@ function isUnconfirmed(temuJanji: TemuJanji, now: DateAndTime) {
   return temuJanji.outcome === null && momentOf(temuJanji, minutesOf(temuJanji)) <= momentOf(now)
 }
 
-/** The word that tells how a Temu Janji ended, or that nobody has said so yet. Null while neither applies. */
-export function statusOf(temuJanji: TemuJanji, now: DateAndTime) {
+/** The word that tells how a Temu Janji ended, or that nobody has said so yet. */
+export type Status = (typeof OUTCOMES)[Outcome] | 'Belum Disahkan'
+
+/** Null while it has no outcome and its session is not over. */
+export function statusOf(temuJanji: TemuJanji, now: DateAndTime): Status | null {
   if (temuJanji.outcome) return OUTCOMES[temuJanji.outcome]
   return isUnconfirmed(temuJanji, now) ? 'Belum Disahkan' : null
 }
 
-/** Whether it counts as one of its day's Temu Janji: it took place, or still can. */
-export const isCounted = ({ outcome }: TemuJanji) => outcome !== 'batal' && outcome !== 'tidak-hadir'
+/** Whether it is in the number that the month view shows for its day: it took place, or still can. */
+export const countsInMonth = ({ outcome }: TemuJanji) => outcome !== 'batal' && outcome !== 'tidak-hadir'
 
 /** Splits a list into those that are Belum Disahkan, today's others and the later ones. Other earlier ones are left out. */
 export function byDay(list: TemuJanji[], now: DateAndTime) {
@@ -398,21 +402,20 @@ export function byDay(list: TemuJanji[], now: DateAndTime) {
 
 /** What a Pelanggan has received, from their Selesai ones in time order and the visits from before this app. */
 export function historyOf(served: TemuJanji[], earlierVisits: number) {
-  const visits = served.toReversed()
+  const newestFirst = served.toReversed()
   // Pakej Penuh needs nothing special, because its four Servis are always among those booked.
   const received = new Map<string, { id: string; name: string; times: number }>()
-  for (const { id, name } of visits.flatMap(({ servis }) => servis)) {
-    // The newest visit comes first, so a Servis that was renamed goes by its newest name.
+  for (const { id, name } of newestFirst.flatMap(({ servis }) => servis)) {
+    // The newest comes first, so a Servis that was renamed goes by its newest name.
     const known = received.get(id) ?? { id, name, times: 0 }
     received.set(id, { ...known, times: known.times + 1 })
   }
   return {
-    /** One for each visit, however many Servis it had. */
-    kaliServis: visits.length + earlierVisits,
+    /** One for each Temu Janji, however many Servis it had. */
+    kaliServis: served.length + earlierVisits,
     /** How often each Servis was received, the most first. Nothing is known about those of earlier visits. */
     received: [...received.values()].sort((a, b) => b.times - a.times || a.name.localeCompare(b.name, 'ms')),
-    /** Newest first. */
-    visits,
+    newestFirst,
   }
 }
 

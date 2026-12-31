@@ -1,7 +1,7 @@
 ---
 version: alpha
 name: Pusat Servis Badan Azro
-description: The design system for the management app of Pusat Servis Badan Azro, a health and wellness centre offering urut, bekam, refleksologi and sauna. Its users are the centre's own staff, working through records and daily tasks. It keeps the layout, spacing, component structure and interaction patterns of SAP's enterprise design language and carries them in the Azro identity — deep green, charcoal, silver and a red accent. Almost everything sits on white, with structure spent on two silver-greys and one green. The chrome is deliberately quiet, a 60px light-silver bar over a module tab rail, so every screen reads as a working application. Depth comes from broad flat bands rather than shadow, corners stay at 8px on controls and 12px on media, and a variable typeface carries a 350-to-700 weight range that lets a 15px list item and a 15px nav link read as different classes of text at the same size.
+description: The design system for the management app of Pusat Servis Badan Azro, a health and wellness centre offering urut, bekam, refleksologi and sauna. Its only user is the centre's owner, working through records and daily tasks. It keeps the layout, spacing, component structure and interaction patterns of SAP's enterprise design language and carries them in the Azro identity — deep green, charcoal, silver and a red accent. Almost everything sits on white, with structure spent on two silver-greys and one green. The chrome is deliberately quiet, a 60px light-silver bar over a module tab rail, so every screen reads as a working application. Depth comes from broad flat bands rather than shadow, corners stay at 8px on controls and 12px on media, and a variable typeface carries a 350-to-700 weight range that lets a 15px list item and a 15px nav link read as different classes of text at the same size.
 
 colors:
   primary: "#066b14"
@@ -148,6 +148,20 @@ components:
     typography: "{typography.subhead}"
     rounded: "{rounded.none}"
     height: 44
+
+  bottom-tab:
+    backgroundColor: "{colors.chrome}"
+    textColor: "{colors.ink-nav}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.none}"
+    height: 56
+
+  bottom-tab-active:
+    backgroundColor: "{colors.chrome}"
+    textColor: "{colors.primary}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.none}"
+    height: 56
 
   breadcrumb:
     backgroundColor: "{colors.canvas}"
@@ -364,9 +378,9 @@ components:
 ---
 ## Overview
 
-This is the design system for a management app: the tool staff at Pusat Servis Badan Azro use to run the centre, not a public website. The structure is SAP's; the identity is the centre's own, taken from its logo: deep green glass and leaves, a charcoal figure, silver metalwork and a thin red swoosh. A 60px bar in `{colors.chrome}` sits across the top, and inside any module a second rail drops beneath it carrying a breadcrumb and a row of tabs. That two-storey chrome is the first thing the design commits to: before staff read a heading they know which module they are in, and the page below behaves like its content pane.
+This is the design system for a management app: the tool the owner of Pusat Servis Badan Azro uses to run the centre, not a public website. The structure is SAP's; the identity is the centre's own, taken from its logo: deep green glass and leaves, a charcoal figure, silver metalwork and a thin red swoosh. A 60px bar in `{colors.chrome}` sits across the top, and inside any module a second rail drops beneath it carrying a breadcrumb and a row of tabs. That two-storey chrome is the first thing the design commits to: before the owner reads a heading they know which module they are in, and the page below behaves like its content pane.
 
-Three screen types cover the app. The **sign-in screen** is the only branded, atmospheric one. A **module overview** introduces an area of work and links into it. A **work screen** — a list, a record or a form — is where staff spend their day, and it carries no hero at all. Module and record names in this document, such as bookings, customers, therapists and payments, are examples rather than a feature list.
+Three screen types cover the app. The **sign-in screen** is the only branded, atmospheric one. A **module overview** introduces an area of work and links into it. A **work screen** — a list, a record or a form — is where the owner spends the day, and it carries no hero at all. Module and record names in this document, such as bookings, customers, therapists and payments, are examples rather than a feature list.
 
 What fills the pane is mostly `{colors.canvas}`. White should cover roughly 57 to 69 percent of every page, and the design separates content by dropping in **broad flat bands** rather than by bordering or elevating anything. There are four of them and each does a different job: `{colors.chrome}` for a neutral section, `{colors.band}` for the footer, `{colors.band-green}` for a highlighted strip, and `{colors.band-leaf}` for a softer one. They run edge to edge with square corners, so the page reads as a stack of full-width horizontal zones.
 
@@ -381,6 +395,15 @@ Green is the only colour that acts. `{colors.primary}` fills every button and ev
 - One variable typeface across a 350-to-700 weight range, so a 15px list item and a 15px nav link read as different classes at identical size.
 - Depth carried by band and gradient rather than by shadow; controls sit flat on their ground.
 - Corners capped at `{rounded.md}` for controls and `{rounded.lg}` for media — nothing in the app is a pill.
+
+### Version 1 Layout
+
+The owner's main device is a phone, so the phone layout comes first. Where this section differs from the rest of the document, this section wins.
+
+- **Phone:** a fixed bottom bar with four tabs, **Hari Ini**, **Pelanggan**, **Kewangan** and **Lagi**, replaces the module tab rail and breadcrumb. Each `{component.bottom-tab}` has an icon above its label; the active one turns `{colors.primary}` and fills its icon, so colour is never the only signal.
+- **Tablet and wider:** the same four areas appear as the top tab rail, and the bottom bar is not shown.
+- **Create action:** `{component.button-floating}` reads "Tambah Temu Janji" and sits above the bottom bar.
+- **Not used:** module overview screens, `{component.hero-band}`, `{component.hero-title}` and `{component.silver-panel}`. Every screen after sign-in is a work screen.
 
 ## Colors
 
@@ -478,7 +501,7 @@ Because nothing is bordered and nothing is elevated, the gap between blocks is w
 The same chrome has to host very different page bodies, so add intermediate media queries where a screen needs them rather than forcing every page through the six widths above.
 
 #### Touch Targets
-`{component.button-floating}` clears 44×44 WCAG-AAA comfortably at 58px, and `{component.button-primary}` meets it exactly at 44px. `{component.product-tab-active}` reaches 44px while the inactive `{component.product-tab}` sits at 32px, and `{component.breadcrumb}` at 17px is a wayfinding label rather than a primary target. On touch widths the inactive tabs are the first thing that should grow, since staff may use the app on a phone or tablet between treatments.
+`{component.button-floating}` clears 44×44 WCAG-AAA comfortably at 58px, and `{component.button-primary}` meets it exactly at 44px. `{component.product-tab-active}` reaches 44px while the inactive `{component.product-tab}` sits at 32px, and `{component.breadcrumb}` at 17px is a wayfinding label rather than a primary target. On touch widths the inactive tabs are the first thing that should grow, since the owner uses the app on a phone between treatments.
 
 #### Collapsing Strategy
 The global bar collapses its links behind a menu but keeps the logo, search and account affordances at every width. The module tab rail becomes a horizontal scroller rather than wrapping, so the active tab stays anchored. Two-column feature blocks stack, the 2×2 grid becomes a single column with its hairlines retained, and the hero image moves below its text rather than shrinking beside it. Bands keep their full-bleed width at every size; only their inner padding compresses.

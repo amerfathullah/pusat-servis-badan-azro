@@ -29,7 +29,7 @@ export function SignIn({ data, ended }: { data: DataLayer; ended: boolean }) {
         </div>
       </header>
       <main>
-        <h1>Selamat datang</h1>
+        <h1>Selamat datang (percubaan)</h1>
         <p className="lead">Log masuk untuk menguruskan Temu Janji, Pelanggan dan Kewangan.</p>
         {message && (
           <p className="attention" role="alert">

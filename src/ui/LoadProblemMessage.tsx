@@ -6,7 +6,7 @@ const MESSAGES: Record<LoadProblem, (what: string) => string> = {
 }
 
 /** What the Pemilik reads when a list, or the details of one record, cannot be loaded. */
-export function LoadProblemMessage(props: { what?: 'Senarai' | 'Maklumat'; problem: LoadProblem | null; onRetry: () => void }) {
+export function LoadProblemMessage(props: { what?: 'Senarai' | 'Maklumat' | 'Sejarah'; problem: LoadProblem | null; onRetry: () => void }) {
   const { what = 'Senarai', problem, onRetry } = props
   return (
     problem && (

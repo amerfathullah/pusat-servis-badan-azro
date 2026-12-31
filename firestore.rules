@@ -96,8 +96,9 @@ service cloud.firestore {
     }
 
     // The date and time are those on the clock in Malaysia, and Jumlah is in whole sen.
+    // Those saved before there were outcomes have no `hasil`, and Undur can put them back that way.
     function isTemuJanji(data) {
-      return data.keys().hasOnly(['tarikh', 'masa', 'bilangan', 'pelanggan', 'servis', 'pakejPenuh', 'jumlah', 'versi'])
+      return data.keys().hasOnly(['tarikh', 'masa', 'bilangan', 'pelanggan', 'servis', 'pakejPenuh', 'jumlah', 'hasil', 'versi'])
         && data.tarikh is string
         && data.tarikh.matches('20[0-9]{2}-((0[1-9]|1[0-2])-(0[1-9]|[12][0-9])|(0[13-9]|1[0-2])-30|(0[13578]|1[02])-31)')
         && data.masa is string
@@ -109,6 +110,7 @@ service cloud.firestore {
         && (data.pakejPenuh == null || isServisCopy(data.pakejPenuh))
         && data.jumlah is int
         && data.jumlah >= 0
+        && data.get('hasil', null) in [null, 'selesai', 'batal', 'tidak-hadir']
         && data.versi is int
         && data.versi >= 1;
     }
@@ -218,10 +220,11 @@ service cloud.firestore {
     match /temuJanji/{id} {
       allow read: if isAllowed();
       // Undur of a deletion gives a higher version than the record had, so never the first.
+      // A new one says that it has no outcome yet. Without the field, Hari Ini could not find it.
       allow create: if isAllowed() && isTemuJanji(request.resource.data)
         && isCountedFor(request.resource.data.pelanggan)
         && (request.resource.data.versi == 1
-          ? takesNextBilangan(request.resource.data)
+          ? request.resource.data.hasil == null && takesNextBilangan(request.resource.data)
           : hasGivenBilangan(request.resource.data));
       allow update: if isAllowed() && isTemuJanji(request.resource.data)
         && request.resource.data.versi == resource.data.versi + 1

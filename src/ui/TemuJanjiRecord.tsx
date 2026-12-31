@@ -1,21 +1,24 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import type { DataLayer } from '../data/data-layer.ts'
-import type { TemuJanji } from '../data/temu-janji.ts'
+import { statusOf, type TemuJanji } from '../data/temu-janji.ts'
 import { showDate, showTime, showWeekday } from '../dates.ts'
 import { showSen } from '../money.ts'
 import { ConfirmDialog } from './ConfirmDialog.tsx'
 import { Detail } from './Detail.tsx'
 import { LoadProblemMessage } from './LoadProblemMessage.tsx'
+import { MarkOutcome } from './MarkOutcome.tsx'
 import { priceAndTime } from './priceAndTime.ts'
 import { useSave } from './Saves.tsx'
+import { Status } from './Status.tsx'
 import { TemuJanjiForm } from './TemuJanjiForm.tsx'
 import { useIsOpen } from './useIsOpen.ts'
 import { useNewestDetails } from './useNewestDetails.ts'
+import { useNow } from './useNow.ts'
 import { usePelanggan } from './usePelanggan.ts'
 import { Who } from './Who.tsx'
 
-/** One Temu Janji's details, where the Pemilik changes, moves or deletes it. */
+/** One Temu Janji's details, where the Pemilik records its outcome, or changes, moves or deletes it. */
 export function TemuJanjiRecord({ data }: { data: DataLayer }) {
   const { id = '' } = useParams()
   const { state } = useLocation()
@@ -61,6 +64,10 @@ function Details({ data, id, from }: { data: DataLayer; id: string; from: string
               Padam
             </button>
           </div>
+          <section className="outcome" aria-labelledby="tanda-sebagai">
+            <h2 id="tanda-sebagai">Tanda sebagai</h2>
+            <MarkOutcome data={data} temuJanji={temuJanji} />
+          </section>
           <Saved data={data} temuJanji={temuJanji} />
         </>
       ) : temuJanji === null ? (
@@ -83,8 +90,10 @@ function Details({ data, id, from }: { data: DataLayer; id: string; from: string
 function Saved({ data, temuJanji }: { data: DataLayer; temuJanji: TemuJanji }) {
   const { date, time, servis, pakejPenuh, jumlah, bilangan } = temuJanji
   const { pelanggan, title } = usePelanggan(data, temuJanji)
+  const status = statusOf(temuJanji, useNow(data))
   return (
     <dl className="details">
+      {status && <Detail label="Status" value={<Status word={status} />} />}
       <Detail label="Pelanggan" value={pelanggan ? <Who pelanggan={pelanggan} /> : title} />
       <Detail label="Tarikh" value={`${showDate(date)} (${showWeekday(date)})`} />
       <Detail label="Masa" value={showTime(time)} />

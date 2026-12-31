@@ -7,13 +7,32 @@ export const form = (page: Page) => page.getByRole('form', { name: /^(Tambah|Uba
 export const create = (page: Page) => page.getByRole('link', { name: 'Tambah Temu Janji' })
 export const field = (page: Page, label: string) => form(page).getByLabel(label, { exact: true })
 export const servis = (page: Page, name: string) => form(page).getByRole('group', { name: 'Servis' }).getByRole('button', { name })
-export const day = (page: Page, name: 'Hari ini' | 'Akan datang') => page.getByRole('region', { name })
+export const day = (page: Page, name: 'Belum Disahkan' | 'Hari ini' | 'Akan datang') => page.getByRole('region', { name })
 
 /** A date in Malaysia, some days from now, as 2026-12-31. */
 export function dateIn(days: number) {
   return new Date(Date.now() + (days * 24 + 8) * 3_600_000).toISOString().slice(0, 10)
 }
 export const shown = (date: string) => date.split('-').reverse().join('/')
+
+/**
+ * Sets the clock, and lets the app see it as if the Pemilik came back to it. Use a day before today: the sign-in would
+ * look expired by a later clock.
+ */
+export async function setClock(page: Page, days: number, time: string) {
+  await page.clock.setFixedTime(new Date(`${dateIn(days)}T${time}:00+08:00`))
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+}
+
+/** One line in the details of a record. */
+export const detail = (page: Page, term: string) =>
+  page.locator('dt', { hasText: new RegExp(`^${term}$`) }).locator('xpath=following-sibling::dd[1]')
+
+/** Opens a Temu Janji from the list it is in. */
+export async function open(page: Page, name: string) {
+  await entry(page, name).getByRole('link').tap()
+  await expect(title(page, 'Temu Janji')).toBeVisible()
+}
 
 export async function openForm(page: Page) {
   await openSignedIn(page, PEMILIK)

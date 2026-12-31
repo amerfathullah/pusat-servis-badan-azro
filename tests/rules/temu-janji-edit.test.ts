@@ -14,6 +14,7 @@ import {
   linesIn,
   linesSeenBy,
   listSeenBy,
+  mark,
   NOBODY,
   onlyOne,
   open,
@@ -54,6 +55,7 @@ test('every detail can be edited, and the change is seen on another device', asy
     ],
     pakejPenuh: { id: 'pakej-penuh', name: 'Pakej Penuh', price: 15000, minutes: 180 },
     jumlah: 12000,
+    outcome: null,
   })
 })
 
@@ -389,8 +391,11 @@ test('the most Servis allowed can be edited, moved and given to someone new in o
   expect(await undo()).toBeNull()
   expect(await onlyOne(app)).toEqual(before)
 
-  // With as many before the edit as after it, there is the most to compare.
-  await saved(edit(app, before.id, { servis, pakejPenuh }))
-  const undoFull = await saved(edit(app, before.id, { servis, pakejPenuh, pelanggan: AMINAH, date: '2027-01-01' }))
+  // With as many before the edit as after it, there is the most to compare. Tidak Hadir is the
+  // last outcome that the access rules look for, and it can only move to an earlier month.
+  await saved(edit(app, before.id, { servis, pakejPenuh, time: '08:00' }))
+  await saved(mark(app, before.id, 'tidak-hadir'))
+  const undoFull = await saved(edit(app, before.id, { servis, pakejPenuh, pelanggan: AMINAH, date: '2026-11-30' }))
+  expect(app.data.temuJanji.get(before.id)).toMatchObject({ outcome: 'tidak-hadir', bilangan: 1 })
   expect(await undoFull()).toBeNull()
 })

@@ -1,7 +1,8 @@
 import type { Pelanggan, PelangganDetails } from '../../src/data/pelanggan.ts'
 import type { SaveProblem, Undo } from '../../src/data/saving.ts'
 import type { Servis } from '../../src/data/servis.ts'
-import type { TemuJanjiDetails, TemuJanji } from '../../src/data/temu-janji.ts'
+import type { Outcome, TemuJanjiDetails, TemuJanji } from '../../src/data/temu-janji.ts'
+import { byDay } from '../../src/data/temu-janji.ts'
 import { expect } from 'vitest'
 import { adminDb, openAsPemilik } from './harness.ts'
 
@@ -9,6 +10,8 @@ export type App = Awaited<ReturnType<typeof openAsPemilik>>
 
 /** Noon on 15 December 2026 in Malaysia. */
 export const NOON = new Date('2026-12-15T04:00:00Z')
+/** A moment on the clock in Malaysia, such as 2026-12-15 14:30. */
+export const malaysia = (moment: string) => new Date(`${moment.replace(' ', 'T')}:00+08:00`)
 export const open = (now = NOON) => openAsPemilik({ clock: () => now })
 
 export const NOBODY: PelangganDetails = { name: null, phone: null, address: null, notes: null, tinjauan: null, earlierVisits: 0 }
@@ -51,6 +54,13 @@ export async function edit(app: App, id: string, changes: Partial<TemuJanjiDetai
   return app.data.temuJanji.edit(id, edited(app.data.temuJanji.get(id)!, changes))
 }
 
+/** Records an outcome, or clears it, as the screen does: from the newest details. */
+export async function mark(app: App, id: string, outcome: Outcome | null) {
+  const problem = await app.data.temuJanji.open(id)
+  if (problem) throw new Error(`the Temu Janji did not load: ${problem}`)
+  return app.data.temuJanji.mark(app.data.temuJanji.get(id)!, outcome)
+}
+
 /** The only Temu Janji there is, from today onwards. */
 export async function onlyOne(app: App) {
   const [temuJanji, ...others] = await listSeenBy(app)
@@ -69,6 +79,9 @@ export async function listSeenBy(app: App) {
 /** A Temu Janji as a short line, so a test reads like the screen. */
 export const showLine = ({ date, time, bilangan }: TemuJanji) => `${date} ${time} #${bilangan}`
 export const linesSeenBy = async (app: App) => (await listSeenBy(app)).map(showLine)
+
+/** Those that are Belum Disahkan by now, on Hari Ini as it was last loaded. */
+export const unconfirmedOn = (app: App) => byDay(app.data.temuJanji.list()!, app.data.now()).unconfirmed.map(showLine)
 
 /** Every Temu Janji of a month in the database now. */
 export async function linesIn(app: App, month: string) {

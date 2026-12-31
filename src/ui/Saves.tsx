@@ -128,12 +128,14 @@ export const useChanges = () => useSaves().changes
 
 /**
  * Saves a change, then offers Undur. Disable whatever saves while `busy`, and
- * show `problem` with SaveProblemMessage beside what was typed.
+ * show `problem` with SaveProblemMessage beside what was typed. A part that may
+ * be gone by then does not show it: with `showsProblem` false, the message over
+ * the page tells what went wrong.
  */
-export function useSave() {
+export function useSave({ showsProblem = true } = {}) {
   const owner = useId()
   const { attempt, save, watch } = useSaves()
-  useEffect(() => watch(owner), [watch, owner])
+  useEffect(() => (showsProblem ? watch(owner) : undefined), [showsProblem, watch, owner])
   const outcome = attempt?.owner === owner ? attempt.outcome : 'saved'
 
   return {

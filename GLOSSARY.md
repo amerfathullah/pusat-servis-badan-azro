@@ -29,7 +29,7 @@ The running number of a **Temu Janji** within its month, given in the order they
 _Avoid_: Head count, number of people
 
 **Belum Disahkan**:
-A **Temu Janji** whose time has passed but whose outcome the **Pemilik** has not yet recorded.
+A **Temu Janji** whose session is already due to end, its start plus its booked duration, but whose outcome the **Pemilik** has not yet recorded.
 _Avoid_: Pending, overdue
 
 **Selesai**:

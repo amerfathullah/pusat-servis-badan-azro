@@ -13,16 +13,27 @@ import {
   uniqueName,
   uniqueNumber,
 } from './azro.ts'
-import { book, create, dateIn, entry, field, fill, form, monthDay, openMonth, ownMonth, servis, shown, title } from './temu-janji-helpers.ts'
+import {
+  book,
+  create,
+  dateIn,
+  detail,
+  entry,
+  field,
+  fill,
+  form,
+  monthDay,
+  open,
+  openMonth,
+  ownMonth,
+  servis,
+  setClock,
+  shown,
+  title,
+} from './temu-janji-helpers.ts'
 
 // Like the other tests, each books a Pelanggan of its own, because all share one database.
 
-const detail = (page: Page, term: string) =>
-  page.locator('dt', { hasText: new RegExp(`^${term}$`) }).locator('xpath=following-sibling::dd[1]')
-const open = async (page: Page, name: string) => {
-  await entry(page, name).getByRole('link').tap()
-  await expect(title(page, 'Temu Janji')).toBeVisible()
-}
 const back = (page: Page) => page.getByRole('link', { name: 'Kembali' })
 
 test('a Temu Janji opens with all its details, and its form is filled in with them', async ({ page }) => {
@@ -70,6 +81,7 @@ test('a Temu Janji is moved to another month, found there, and the move is undon
   const name = uniqueName('Aminah')
   const month = ownMonth(1)
   await openSignedIn(page, PEMILIK)
+  await setClock(page, -1, '08:00')
   await book(page, { time: '14:30', name })
   await open(page, name)
   await button(page, 'Ubah').tap()
@@ -146,6 +158,8 @@ test('an edit or a deletion without internet saves nothing, says so, and keeps w
   await book(page, { time: '15:45', name })
   await open(page, name)
   await button(page, 'Ubah').tap()
+  // Simpan waits for the list of Servis, which cannot load any more once offline.
+  await expect(servis(page, 'Urutan Refleksologi')).toBeVisible()
   await fill(page, { date: dateIn(2), time: '09:10' })
   await field(page, 'Jumlah (RM)').fill('45.50')
 

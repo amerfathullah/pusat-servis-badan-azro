@@ -12,7 +12,7 @@ import {
   uniqueName,
   uniqueNumber,
 } from './azro.ts'
-import { book, create, dateIn, day, entry, field, fill, form, openForm, servis, shown, title } from './temu-janji-helpers.ts'
+import { book, create, dateIn, day, entry, field, fill, form, openForm, servis, setClock, shown, title } from './temu-janji-helpers.ts'
 
 // Every test here shares one database with the others and runs at two sizes at
 // once. Each books a Pelanggan of its own. Other tests hide Bekam and Sauna for
@@ -24,7 +24,8 @@ test('the Pemilik adds a Temu Janji and sees it on Hari Ini, also after reopenin
   await expect(field(page, 'Tarikh')).toHaveValue(dateIn(0))
   await expect(field(page, 'Masa')).toHaveValue('')
 
-  await fill(page, { time: '14:30', name })
+  await setClock(page, -1, '08:00')
+  await fill(page, { date: dateIn(-1), time: '14:30', name })
   await servis(page, 'Urutan Refleksologi').tap()
   await servis(page, 'Urutan Seluruh Badan').tap()
   await expect(field(page, 'Jumlah (RM)')).toHaveValue('100.00')
@@ -62,7 +63,7 @@ test('Tambah Temu Janji is within reach on every tab, and leaves the last entry 
   expect(last.y + last.height).toBeLessThanOrEqual((await create(page).boundingBox())!.y)
 })
 
-test('choosing a date shows its year, month and day, and a past date can be saved', async ({ page }) => {
+test('choosing a date shows its year, month and day, and a past date can be saved and then waits for its outcome', async ({ page }) => {
   const name = uniqueName('Aminah')
   await openForm(page)
   await fill(page, { date: '2024-02-29', time: '09:00', name })
@@ -74,7 +75,7 @@ test('choosing a date shows its year, month and day, and a past date can be save
   await button(page, 'Simpan').tap()
 
   await expect(page.getByText(`Temu Janji ${name} pada 29/02/2024 ditambah.`)).toBeVisible()
-  await expect(entry(page, name)).toHaveCount(0)
+  await expect(day(page, 'Belum Disahkan')).toContainText(name)
 })
 
 test('Sekarang fills in the current date and time in Malaysia, for a walk-in', async ({ page }) => {
@@ -272,10 +273,11 @@ test('a second tap while saving does not save twice, and Undur takes away the Te
 test("today's Temu Janji are in time order, then the later ones with their date, which move up at midnight", async ({ page }) => {
   const [early, late, tomorrow, later] = ['Aminah', 'Budi', 'Citra', 'Dahlia'].map(uniqueName) as [string, string, string, string]
   await openSignedIn(page, PEMILIK)
+  await setClock(page, -1, '00:00')
   await book(page, { time: '20:00', name: late })
   await book(page, { time: '00:01', name: early })
   await book(page, { date: dateIn(3), time: '08:00', name: later })
-  await book(page, { date: dateIn(1), time: '09:00', name: tomorrow })
+  await book(page, { date: dateIn(0), time: '09:00', name: tomorrow })
   await expect(entry(page, tomorrow)).toBeVisible()
   const order = async (names: string[]) => {
     const lines = await page.getByRole('listitem').allTextContents()
@@ -284,13 +286,13 @@ test("today's Temu Janji are in time order, then the later ones with their date,
 
   expect(await order([late, later, tomorrow, early])).toEqual([early, late, tomorrow, later])
   await expect(day(page, 'Hari ini')).toContainText(early)
-  await expect(day(page, 'Akan datang').getByRole('listitem').filter({ hasText: tomorrow })).toContainText(shown(dateIn(1)))
+  await expect(day(page, 'Akan datang').getByRole('listitem').filter({ hasText: tomorrow })).toContainText(shown(dateIn(0)))
 
   // Just after midnight, with the app still open.
-  await page.clock.setFixedTime(`${dateIn(0)}T16:00:30Z`)
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await setClock(page, 0, '00:00')
   await expect(day(page, 'Hari ini')).toContainText(tomorrow)
-  await expect(entry(page, late)).toHaveCount(0)
+  await expect(day(page, 'Hari ini')).not.toContainText(late)
+  await expect(day(page, 'Belum Disahkan')).toContainText(late)
   await expect(day(page, 'Akan datang')).toContainText(later)
 })
 
@@ -298,7 +300,7 @@ test('an empty day and a list that did not load each say so', async ({ page, con
   // Other tests fill this database, so ask it for something that no Temu Janji has.
   await page.route('**/Listen/channel*', (route) => {
     const body = route.request().postData()
-    return route.continue(body ? { postData: body.replaceAll('tarikh', 'tiada') } : {})
+    return route.continue(body ? { postData: body.replaceAll(/tarikh|hasil/g, 'tiada') } : {})
   })
   await openSignedIn(page, PEMILIK)
   await expect(page.getByText(`Tiada Temu Janji pada ${shown(dateIn(0))}.`)).toBeVisible()

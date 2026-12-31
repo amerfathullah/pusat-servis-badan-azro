@@ -6,9 +6,10 @@ import { showPhone } from '../phone.ts'
 import { Detail } from './Detail.tsx'
 import { LoadProblemMessage } from './LoadProblemMessage.tsx'
 import { PelangganForm } from './PelangganForm.tsx'
+import { PelangganHistory } from './PelangganHistory.tsx'
 import { useNewestDetails } from './useNewestDetails.ts'
 
-/** One Pelanggan's details, where the Pemilik changes them. */
+/** One Pelanggan's details and history, where the Pemilik changes them. */
 export function PelangganRecord({ data }: { data: DataLayer }) {
   const { id = '' } = useParams()
   return (
@@ -57,6 +58,7 @@ function Details({ data, id }: { data: DataLayer; id: string }) {
             <Detail label="Tinjauan" value={pelanggan.tinjauan && TINJAUAN[pelanggan.tinjauan]} />
             <Detail label="Servis terdahulu" value={String(pelanggan.earlierVisits)} />
           </dl>
+          <PelangganHistory data={data} id={id} earlierVisits={problem ? null : pelanggan.earlierVisits} />
         </>
       ) : pelanggan === null ? (
         <p>Pelanggan ini tiada dalam senarai lagi.</p>

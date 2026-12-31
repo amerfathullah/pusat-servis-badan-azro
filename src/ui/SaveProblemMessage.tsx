@@ -19,6 +19,10 @@ const MESSAGES: Record<SaveProblem, string> = {
     'Servis ini pernah digunakan dalam Temu Janji, jadi tidak boleh dipadam. Sembunyikan Servis ini jika tidak mahu menawarkannya lagi.',
   'pelanggan-used':
     'Pelanggan ini sudah digunakan dalam Temu Janji lain, jadi penambahannya tidak boleh diundurkan. Tiada apa-apa diubah.',
+  'not-started':
+    'Temu Janji ini belum bermula, jadi Selesai dan Tidak Hadir belum boleh ditanda. Tiada apa-apa disimpan. Batal boleh ditanda pada bila-bila masa.',
+  'has-outcome':
+    'Temu Janji ini sudah ditanda Selesai atau Tidak Hadir, jadi tidak boleh dipindahkan ke masa yang belum tiba. Tiada apa-apa disimpan. Tekan Kembali dan kosongkan statusnya dahulu, kemudian ubah semula.',
   failed: 'Berlaku masalah yang tidak dijangka. Tiada apa-apa disimpan. Tunggu sebentar, kemudian cuba lagi.',
 }
 

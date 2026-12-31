@@ -81,6 +81,7 @@ const SAVED: TemuJanji = {
   servis: [{ id: 'bekam', name: 'Bekam', price: 5000, minutes: 60 }],
   pakejPenuh: null,
   jumlah: 5000,
+  outcome: null,
 }
 
 /** What is saved after opening the edit form, and tapping these Servis, at today's higher prices. */

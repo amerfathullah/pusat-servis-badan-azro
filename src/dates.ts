@@ -20,6 +20,16 @@ export function malaysianTime(moment: Date): { date: string; time: string } {
   return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` }
 }
 
+export type DateAndTime = ReturnType<typeof malaysianTime>
+
+/** A date and time as 2026-12-31 14:30, that many `minutes` later. These sort as text too. */
+export function momentOf({ date, time }: DateAndTime, minutes = 0): string {
+  // Reckoned as if in UTC, because clocks in Malaysia are never put forward or back.
+  const moment = new Date(`${date}T${time}:00Z`)
+  moment.setUTCMinutes(moment.getUTCMinutes() + minutes)
+  return moment.toISOString().slice(0, 16).replace('T', ' ')
+}
+
 /** The month a date is in, as 2026-12. */
 export const monthOf = (date: string) => date.slice(0, 7)
 

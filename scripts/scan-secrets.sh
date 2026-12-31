@@ -22,7 +22,7 @@ echo "$checksum  $tools/gitleaks.tar.gz" | sha256sum --check --quiet
 tar -xzf "$tools/gitleaks.tar.gz" -C "$tools" gitleaks
 
 # Says where a finding is, but never shows it or the email of whoever committed it.
-printf '%s' '{{range .}}{{.RuleID}}: {{.File}} line {{.StartLine}}, commit {{.Commit}}{{"\n"}}{{end}}' > "$tools/finding.tmpl"
+printf '%s' '{{range .}}{{.RuleID}} in {{.File}} line {{.StartLine}}. Fingerprint: {{.Fingerprint}}{{"\n"}}{{end}}' > "$tools/finding.tmpl"
 
 # -m also looks inside merge commits, which git log leaves out.
 if ! "$tools/gitleaks" git --no-banner --no-color --redact --ignore-gitleaks-allow --log-opts="-m HEAD" \

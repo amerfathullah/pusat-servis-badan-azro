@@ -49,6 +49,7 @@ A new screen, or new wording, that reads the same records is not.
 1. Open the merged pull request on GitHub and choose **Revert**. This opens a new pull request that undoes it.
 2. Wait for the checks, then look at the test site.
 3. Merge it. The app and the access rules go back together.
+4. On each installed copy, close the app fully and open it twice. The first opening still shows the bad version while it fetches the returned one in the background, and the second shows the returned one. An app left open stays on the bad version until then.
 
 **If the bad release already saved records in a new format,** do not revert. The older app or access rules may not accept those records. Fix the problem in a new pull request instead. Restoring a backup is the last resort, because everything entered since that backup is lost. The restore steps belong to #26.
 
@@ -59,6 +60,8 @@ A new screen, or new wording, that reads the same records is not.
 Every pull request is scanned for secrets, in every commit and not only the final files. The scan prints where a finding is, never the secret. On Linux you can run it with `bash scripts/scan-secrets.sh`.
 
 If it finds a real secret, treat it as leaked, because this repository is public. First cancel the secret where it was issued and make a new one. Then remove it from the branch's history, because deleting it in a later commit is not enough. If it is not a secret, add a narrow exception to `.gitleaks.toml`.
+
+If the secret already reached `main`, the scan blocks every release until it is dealt with, even a revert. Once the secret is cancelled, put the fingerprint that the scan printed on a line of its own in `.gitleaksignore`. That lets through only that one finding.
 
 ### Setting up a Firebase project
 

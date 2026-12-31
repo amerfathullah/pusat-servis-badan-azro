@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { allow, disallow, openSignedIn, PEMILIK, signIn, tab } from './azro.ts'
+import { allow, disallow, openSignedIn, openSignedOut, PEMILIK, signIn, tab } from './azro.ts'
 
 test('Lagi shows the business name from the database', async ({ page }) => {
   await openSignedIn(page, PEMILIK)
@@ -20,7 +20,7 @@ test('the Pemilik stays signed in until Log Keluar', async ({ page }) => {
 })
 
 test('an account that is not allowed sees a message, no data and a way out', async ({ page }) => {
-  await page.goto('/lagi')
+  await openSignedOut(page, '/lagi')
   await signIn(page, 'orang.lain@example.com')
 
   await expect(page.getByRole('heading', { name: 'Akaun ini tidak dibenarkan' })).toBeVisible()
@@ -37,6 +37,8 @@ test('losing access while the app is open explains it and offers sign-in again',
   await openSignedIn(page, email)
   await tab(page, 'Lagi').tap()
   await tab(page, 'Kewangan').tap()
+  // Until Kewangan is on screen, going back is not a move that the app would check.
+  await expect(page.getByRole('heading', { level: 1, name: 'Kewangan' })).toBeVisible()
 
   await disallow(email)
   // Back, not a tab: the app may already have noticed and taken the tabs away.

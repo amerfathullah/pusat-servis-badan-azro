@@ -1,7 +1,9 @@
 import type { ComponentType } from 'react'
-import { Navigate, NavLink, Route, Routes } from 'react-router'
+import { Link, Navigate, NavLink, Route, Routes } from 'react-router'
 import type { DataLayer, Settings } from '../data/data-layer.ts'
 import { CalendarIcon, MoreIcon, PeopleIcon, WalletIcon } from './icons.tsx'
+import { SavesProvider } from './Saves.tsx'
+import { ServisScreen } from './ServisScreen.tsx'
 import { useToday } from './useToday.ts'
 
 interface AreaProps {
@@ -19,7 +21,7 @@ const AREAS: { path: string; label: string; Icon: ComponentType; Body: Component
 
 export function Areas(props: AreaProps) {
   return (
-    <>
+    <SavesProvider>
       <header className="nav-bar">
         <img src="/ikon/ikon-192.png" alt="" width="40" height="40" />
         <span>Azro</span>
@@ -47,10 +49,11 @@ export function Areas(props: AreaProps) {
               }
             />
           ))}
+          <Route path="/lagi/servis" element={<ServisScreen data={props.data} />} />
           <Route path="*" element={<Navigate to="/hari-ini" replace />} />
         </Routes>
       </main>
-    </>
+    </SavesProvider>
   )
 }
 
@@ -73,6 +76,9 @@ function Lagi({ settings, onSignOut }: AreaProps) {
         <dt>Nama perniagaan</dt>
         <dd>{settings.businessName ?? 'Belum ditetapkan'}</dd>
       </dl>
+      <Link to="/lagi/servis" className="text-link">
+        Servis <span aria-hidden="true">›</span>
+      </Link>
       <button type="button" className="button-outline" onClick={onSignOut}>
         Log Keluar
       </button>

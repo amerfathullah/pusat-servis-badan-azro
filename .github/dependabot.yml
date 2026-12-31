@@ -16,6 +16,10 @@ updates:
       # This also stops security updates that would move to version 16.
       - dependency-name: firebase-tools
         versions: ['>=16']
+      # typescript-eslint does not support TypeScript 6.1 or later yet, and trying
+      # makes the whole monthly run fail. Remove this once it does.
+      - dependency-name: typescript
+        versions: ['>=6.1.0']
 
   - package-ecosystem: github-actions
     directory: /

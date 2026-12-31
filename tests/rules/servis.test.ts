@@ -197,13 +197,13 @@ test('the original four and Pakej Penuh cannot be deleted', async () => {
 test('Pakej Penuh is unavailable while any of the original four is hidden', async () => {
   const app = await openAsPemilik()
   const pakejPenuh = async () => (await listSeenBy(app)).pakejPenuh
-  expect(await pakejPenuh()).toEqual({ available: true, hiddenServis: [] })
+  expect(await pakejPenuh()).toEqual({ available: true, hidden: [] })
 
   for (const { id, name } of (await listSeenBy(app)).servis.slice(0, 4)) {
     await saved(app.data.servis.hide(id))
-    expect(await pakejPenuh()).toEqual({ available: false, hiddenServis: [name] })
+    expect(await pakejPenuh()).toEqual({ available: false, hidden: [name] })
     await saved(app.data.servis.show(id))
-    expect(await pakejPenuh()).toEqual({ available: true, hiddenServis: [] })
+    expect(await pakejPenuh()).toEqual({ available: true, hidden: [] })
   }
 })
 
@@ -212,9 +212,10 @@ test('Pakej Penuh is unavailable while it is hidden itself', async () => {
   await listSeenBy(app)
   await saved(app.data.servis.hide('pakej-penuh'))
   await saved(app.data.servis.hide(BEKAM))
+  expect((await listSeenBy(app)).pakejPenuh).toEqual({ available: false, hidden: ['Bekam', 'Pakej Penuh'] })
   await saved(app.data.servis.show(BEKAM))
 
-  expect((await listSeenBy(app)).pakejPenuh).toEqual({ available: false, hiddenServis: [] })
+  expect((await listSeenBy(app)).pakejPenuh).toEqual({ available: false, hidden: ['Pakej Penuh'] })
 })
 
 test('Pakej Penuh ignores an added Servis, and knows a renamed one', async () => {
@@ -222,11 +223,11 @@ test('Pakej Penuh ignores an added Servis, and knows a renamed one', async () =>
   await listSeenBy(app)
   await saved(app.data.servis.add(BEDAK))
   await saved(app.data.servis.hide(await idOf(app, BEDAK.name)))
-  expect((await listSeenBy(app)).pakejPenuh).toEqual({ available: true, hiddenServis: [] })
+  expect((await listSeenBy(app)).pakejPenuh).toEqual({ available: true, hidden: [] })
 
   await saved(app.data.servis.edit('sauna', { name: 'Sauna Herba', price: 5000, minutes: 60 }))
   await saved(app.data.servis.hide('sauna'))
-  expect((await listSeenBy(app)).pakejPenuh).toEqual({ available: false, hiddenServis: ['Sauna Herba'] })
+  expect((await listSeenBy(app)).pakejPenuh).toEqual({ available: false, hidden: ['Sauna Herba'] })
 })
 
 test('reopening never resets a hidden entry or brings back a deleted one', async () => {

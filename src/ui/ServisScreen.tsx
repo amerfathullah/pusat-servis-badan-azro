@@ -14,9 +14,9 @@ import {
 import { showSen, toRinggit } from '../money.ts'
 import { ConfirmDialog } from './ConfirmDialog.tsx'
 import { Field } from './Field.tsx'
-import { SAVE_PROBLEMS } from './saveProblems.ts'
+import { SaveProblemMessage } from './SaveProblemMessage.tsx'
+import { useChanges, useSave } from './Saves.tsx'
 import { useOnReturn } from './useOnReturn.ts'
-import { useSave } from './useSave.ts'
 
 const LOAD_PROBLEMS: Record<LoadProblem, string> = {
   offline: 'Tiada sambungan internet, jadi senarai terkini tidak dapat dimuatkan.',
@@ -27,26 +27,20 @@ const names = new Intl.ListFormat('ms', { type: 'conjunction' })
 
 /** The list of what the Pemilik offers, where he changes it. */
 export function ServisScreen({ data }: { data: DataLayer }) {
-  const { list, problem, reload } = useServisList(data)
+  const { list, problem, outdated, reload } = useServisList(data)
   /** The one entry whose form is open, or 'new'. */
   const [editing, setEditing] = useState<Servis | 'new' | null>(null)
   const [deleting, setDeleting] = useState<Servis | null>(null)
-  const removal = useSave(reload)
 
   function closeForm() {
     setEditing(null)
     void reload()
   }
 
-  async function remove({ id, name }: Servis) {
-    if (await removal.save(() => data.servis.remove(id), `${name} dipadam.`)) setDeleting(null)
-  }
-
   function form(servis: Servis | null) {
     return (
       <ServisForm
         initial={servis}
-        reload={reload}
         save={(details) => (servis ? data.servis.edit(servis.id, details) : data.servis.add(details))}
         onClose={closeForm}
       />
@@ -75,7 +69,7 @@ export function ServisScreen({ data }: { data: DataLayer }) {
           {editing === 'new' ? (
             form(null)
           ) : (
-            <button type="button" className="button-primary" onClick={() => setEditing('new')} disabled={editing !== null}>
+            <button type="button" className="button-primary" onClick={() => setEditing('new')} disabled={editing !== null || outdated}>
               Tambah Servis
             </button>
           )}
@@ -85,10 +79,9 @@ export function ServisScreen({ data }: { data: DataLayer }) {
                 key={servis.id}
                 data={data}
                 servis={servis}
-                unavailable={servis.id === PAKEJ_PENUH ? whyUnavailable(servis, list) : null}
-                reload={reload}
+                unavailable={servis.id === PAKEJ_PENUH ? whyUnavailable(list.pakejPenuh) : null}
                 form={editing !== 'new' && editing?.id === servis.id ? form(servis) : null}
-                locked={editing !== null}
+                locked={editing !== null || outdated}
                 onEdit={() => setEditing(servis)}
                 onDelete={() => setDeleting(servis)}
               />
@@ -97,20 +90,31 @@ export function ServisScreen({ data }: { data: DataLayer }) {
         </>
       )}
       {deleting && (
-        <ConfirmDialog
-          title={`Padam ${deleting.name}?`}
-          saving={removal.saving}
-          problem={removal.problem}
-          onConfirm={() => remove(deleting)}
+        <DeleteServis
+          data={data}
+          servis={deleting}
           onClose={() => {
             setDeleting(null)
             void reload()
           }}
-        >
-          {deleting.name} akan dikeluarkan daripada senarai Servis.
-        </ConfirmDialog>
+        />
       )}
     </>
+  )
+}
+
+function DeleteServis({ data, servis, onClose }: { data: DataLayer; servis: Servis; onClose: () => void }) {
+  const { id, name } = servis
+  const { save, ...state } = useSave()
+
+  async function remove() {
+    if (await save(() => data.servis.remove(id), `${name} dipadam.`)) onClose()
+  }
+
+  return (
+    <ConfirmDialog title={`Padam ${name}?`} {...state} onConfirm={remove} onClose={onClose}>
+      {name} akan dikeluarkan daripada senarai Servis.
+    </ConfirmDialog>
   )
 }
 
@@ -119,17 +123,16 @@ function Entry(props: {
   servis: Servis
   /** Why Pakej Penuh cannot be offered now. */
   unavailable: string | null
-  reload: () => Promise<void>
   form: ReactNode
-  /** True while a form is open, so that nothing typed is lost to another tap. */
+  /** True while a form is open, so that nothing typed is lost, or while the list still shows old values. */
   locked: boolean
   onEdit: () => void
   onDelete: () => void
 }) {
   const { data, servis } = props
   const { id, name, hidden } = servis
-  const { saving, problem, save } = useSave(props.reload)
-  const disabled = props.locked || saving
+  const { busy, problem, save } = useSave()
+  const disabled = props.locked || busy
 
   return (
     <li>
@@ -138,11 +141,7 @@ function Entry(props: {
         {showSen(servis.price)} · {servis.minutes} minit {hidden && <span className="badge">Tersembunyi</span>}
       </p>
       {props.unavailable && <p className="meta-note">{props.unavailable}</p>}
-      {problem && (
-        <p className="attention" role="alert">
-          {SAVE_PROBLEMS[problem]}
-        </p>
-      )}
+      <SaveProblemMessage problem={problem} />
       {props.form ?? (
         <div className="actions">
           <button type="button" className="button-outline" aria-label={`Ubah ${name}`} onClick={props.onEdit} disabled={disabled}>
@@ -172,7 +171,7 @@ function Entry(props: {
           {servis.canDelete && (
             <button
               type="button"
-              className="button-outline destructive"
+              className="button-outline"
               aria-label={`Padam ${name}`}
               onClick={props.onDelete}
               disabled={disabled}
@@ -189,12 +188,11 @@ function Entry(props: {
 function ServisForm(props: {
   /** Null for a new Servis. */
   initial: Servis | null
-  reload: () => Promise<void>
   save: (details: ServisDetails) => ReturnType<DataLayer['servis']['edit']>
   onClose: () => void
 }) {
   const { initial } = props
-  const { saving, problem, save } = useSave(props.reload)
+  const { busy, saving, problem, save } = useSave()
   const [wrong, setWrong] = useState<(keyof ServisDetails)[]>([])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -236,13 +234,9 @@ function ServisForm(props: {
         defaultValue={initial?.minutes}
         error={wrong.includes('minutes') && `Taip tempoh antara 1 hingga ${MAX_MINUTES} minit.`}
       />
-      {problem && (
-        <p className="attention" role="alert">
-          {SAVE_PROBLEMS[problem]}
-        </p>
-      )}
+      <SaveProblemMessage problem={problem} />
       <div className="actions">
-        <button type="submit" className="button-primary" disabled={saving}>
+        <button type="submit" className="button-primary" disabled={busy}>
           {saving ? 'Menyimpan…' : 'Simpan'}
         </button>
         <button type="button" className="button-outline" onClick={props.onClose} disabled={saving}>
@@ -254,8 +248,11 @@ function ServisForm(props: {
 }
 
 function useServisList(data: DataLayer) {
+  const changes = useChanges()
   const [list, setList] = useState<ServisList | null>(null)
   const [problem, setProblem] = useState<LoadProblem | null>(null)
+  /** The value of `changes` that the latest load answers. */
+  const [loadedFor, setLoadedFor] = useState(changes)
   const latestLoad = useRef(0)
 
   const reload = useCallback(() => {
@@ -263,15 +260,16 @@ function useServisList(data: DataLayer) {
     return data.servis.load().then((loaded) => {
       // A slower, older answer must not replace a newer one.
       if (load !== latestLoad.current) return
+      setLoadedFor(changes)
       setProblem(loaded.problem)
       if (loaded.problem === null) setList(loaded)
     })
-  }, [data])
+  }, [data, changes])
 
   useEffect(() => void reload(), [reload])
   useOnReturn(reload)
 
-  return { list, problem, reload }
+  return { list, problem, outdated: loadedFor !== changes, reload }
 }
 
 /** Keeps an open form on the screen, with what was typed, even after another device deleted its Servis. */
@@ -280,8 +278,6 @@ function withEntryBeingEdited(servis: Servis[], editing: Servis | 'new' | null) 
   return [...servis, editing]
 }
 
-function whyUnavailable({ name, hidden }: Servis, { pakejPenuh }: ServisList) {
-  if (pakejPenuh.available) return null
-  const hiddenNames = hidden ? [name, ...pakejPenuh.hiddenServis] : pakejPenuh.hiddenServis
-  return `Tidak tersedia kerana ${names.format(hiddenNames)} tersembunyi.`
+function whyUnavailable({ available, hidden }: ServisList['pakejPenuh']) {
+  return available ? null : `Tidak tersedia kerana ${names.format(hidden)} tersembunyi.`
 }

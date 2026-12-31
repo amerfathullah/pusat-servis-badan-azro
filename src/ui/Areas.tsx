@@ -2,8 +2,8 @@ import type { ComponentType } from 'react'
 import { Link, Navigate, NavLink, Route, Routes } from 'react-router'
 import type { DataLayer, Settings } from '../data/data-layer.ts'
 import { CalendarIcon, MoreIcon, PeopleIcon, WalletIcon } from './icons.tsx'
+import { SavesProvider } from './Saves.tsx'
 import { ServisScreen } from './ServisScreen.tsx'
-import { UndoProvider } from './Undo.tsx'
 import { useToday } from './useToday.ts'
 
 interface AreaProps {
@@ -21,7 +21,7 @@ const AREAS: { path: string; label: string; Icon: ComponentType; Body: Component
 
 export function Areas(props: AreaProps) {
   return (
-    <UndoProvider>
+    <SavesProvider>
       <header className="nav-bar">
         <img src="/ikon/ikon-192.png" alt="" width="40" height="40" />
         <span>Azro</span>
@@ -53,7 +53,7 @@ export function Areas(props: AreaProps) {
           <Route path="*" element={<Navigate to="/hari-ini" replace />} />
         </Routes>
       </main>
-    </UndoProvider>
+    </SavesProvider>
   )
 }
 

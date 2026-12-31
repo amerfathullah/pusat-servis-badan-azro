@@ -201,7 +201,7 @@ test('everything that can be tapped is at least 44px, and nothing runs off the s
   const name = uniqueName('Bedak Sejuk')
   await openSignedIn(page, PEMILIK)
   await tab(page, 'Lagi').tap()
-  const targets = page.getByRole('main').locator('a, button, input')
+  const targets = page.locator('main, .toast, dialog').locator('a, button, input')
   const expectLargeTargets = async () => {
     for (const target of await targets.all()) {
       const box = (await target.boundingBox())!
@@ -215,14 +215,14 @@ test('everything that can be tapped is at least 44px, and nothing runs off the s
 
   await page.getByRole('link', { name: 'Servis' }).tap()
   await add(page, name)
+  await expect(button(page, 'Undur')).toBeVisible()
   await button(page, 'Tambah Servis').tap()
   await expectLargeTargets()
   await button(page, 'Kembali').tap()
 
   await button(page, `Padam ${name}`).tap()
-  for (const choice of await page.getByRole('dialog').getByRole('button').all()) {
-    expect((await choice.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  }
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expectLargeTargets()
 })
 
 test('the Undur message does not keep the last entry out of reach', async ({ page }) => {
@@ -235,4 +235,89 @@ test('the Undur message does not keep the last entry out of reach', async ({ pag
   const message = (await page.locator('.toast').boundingBox())!
   const reachable = (await last.boundingBox())!
   expect(reachable.y + reachable.height).toBeLessThanOrEqual(message.y)
+})
+
+test('a failed delete is not blamed on the next Servis', async ({ page, context }) => {
+  const [first, second] = [uniqueName('Bedak Sejuk'), uniqueName('Bedak Herba')]
+  await openServis(page)
+  await add(page, first)
+  await add(page, second)
+  const dialog = page.getByRole('dialog')
+  await button(page, `Padam ${first}`).tap()
+  await context.setOffline(true)
+  await dialog.getByRole('button', { name: 'Padam' }).tap()
+  await expect(dialog.getByRole('alert')).toContainText(nothingSaved, { timeout: 20_000 })
+  await context.setOffline(false)
+  await button(page, 'Kembali').tap()
+
+  await button(page, `Padam ${second}`).tap()
+
+  await expect(dialog).toContainText(second)
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+})
+
+test('a message that nothing was saved goes away once a later change is saved', async ({ page, context }) => {
+  const name = uniqueName('Bedak Sejuk')
+  await openServis(page)
+  await add(page, name)
+  await context.setOffline(true)
+  await button(page, `Sembunyikan ${name}`).tap()
+  await expect(row(page, name).getByRole('alert')).toContainText(nothingSaved, { timeout: 20_000 })
+  await context.setOffline(false)
+
+  await button(page, `Ubah ${name}`).tap()
+  await fill(page, { price: '45' })
+  await button(page, 'Simpan').tap()
+
+  await expect(row(page, name)).toContainText('RM45.00', { timeout: 20_000 })
+  await expect(row(page, name).getByRole('alert')).toHaveCount(0)
+})
+
+test('Undur updates the list even after leaving the screen and coming back', async ({ page }) => {
+  const name = uniqueName('Bedak Sejuk')
+  await openServis(page)
+  await add(page, name)
+  await button(page, `Sembunyikan ${name}`).tap()
+  await expect(row(page, name).getByText('Tersembunyi')).toBeVisible()
+  await page.getByRole('link', { name: 'Kembali ke Lagi' }).tap()
+  await page.getByRole('link', { name: 'Servis' }).tap()
+  await expect(row(page, name).getByText('Tersembunyi')).toBeVisible()
+
+  await button(page, 'Undur').tap()
+
+  await expect(row(page, name).getByText('Tersembunyi')).toHaveCount(0)
+})
+
+test('Undur can be tapped as soon as a delete is saved, even when the list is slow to load', async ({ page }) => {
+  const name = uniqueName('Bedak Sejuk')
+  await openServis(page)
+  await add(page, name)
+  await button(page, `Padam ${name}`).tap()
+  await page.route('**/Listen/channel*', () => {}) // Never answered.
+
+  await page.getByRole('dialog').getByRole('button', { name: 'Padam' }).tap()
+
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 3000 })
+  await expect(page.getByText(`${name} dipadam.`)).toBeVisible()
+})
+
+test('one change is saved at a time, and a failure is still told after leaving the screen', async ({ page }) => {
+  const name = uniqueName('Bedak Sejuk')
+  await openServis(page)
+  await add(page, name)
+  let loseConnection = () => {}
+  const lost = new Promise<void>((resolve) => (loseConnection = resolve))
+  await page.route('**/documents:batchGet*', async (route) => {
+    await lost
+    await route.abort('internetdisconnected')
+  })
+
+  await button(page, `Sembunyikan ${name}`).tap()
+  await expect(button(page, 'Sembunyikan Urutan Refleksologi')).toBeDisabled()
+  await expect(button(page, 'Undur')).toBeDisabled()
+  await tab(page, 'Hari Ini').tap()
+  await expect(page.getByRole('heading', { level: 1, name: 'Hari Ini' })).toBeVisible()
+  loseConnection()
+
+  await expect(alert(page, nothingSaved)).toBeVisible()
 })

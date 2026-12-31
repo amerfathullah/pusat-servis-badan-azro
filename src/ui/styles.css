@@ -16,7 +16,6 @@
   --canvas: #ffffff;
   --chrome: #f5f6f6;
   --band: #eaecec;
-  --silver: #c6c6c6;
   --ink: #121212;
   --ink-lead: #3c3c3c;
   --ink-body: #26332b;
@@ -102,12 +101,12 @@ p {
 }
 
 .button-outline:disabled {
-  border-color: var(--silver);
+  background: var(--chrome);
   color: var(--ink-meta);
   cursor: default;
 }
 
-/* Red never acts alone: the label always says what is deleted. */
+/* Only for the button that confirms a deletion. */
 .destructive:not(:disabled) {
   border-color: var(--accent);
   color: var(--accent);

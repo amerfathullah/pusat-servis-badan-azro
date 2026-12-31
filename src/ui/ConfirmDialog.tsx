@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import type { SaveProblem } from '../data/saving.ts'
-import { SAVE_PROBLEMS } from './saveProblems.ts'
+import { SaveProblemMessage } from './SaveProblemMessage.tsx'
 
 /** Asks before something is deleted. Nothing happens unless `onConfirm` runs. */
 export function ConfirmDialog(props: {
   title: string
   children: ReactNode
+  /** Something is being saved, here or elsewhere. */
+  busy: boolean
   saving: boolean
   problem: SaveProblem | null
   onConfirm: () => void
@@ -28,16 +30,12 @@ export function ConfirmDialog(props: {
     >
       <h2 id={titleId}>{props.title}</h2>
       <p>{props.children}</p>
-      {props.problem && (
-        <p className="attention" role="alert">
-          {SAVE_PROBLEMS[props.problem]}
-        </p>
-      )}
+      <SaveProblemMessage problem={props.problem} />
       <div className="actions">
         <button type="button" className="button-outline" onClick={props.onClose} disabled={props.saving}>
           Kembali
         </button>
-        <button type="button" className="button-outline destructive" onClick={props.onConfirm} disabled={props.saving}>
+        <button type="button" className="button-outline destructive" onClick={props.onConfirm} disabled={props.busy}>
           {props.saving ? 'Memadam…' : 'Padam'}
         </button>
       </div>

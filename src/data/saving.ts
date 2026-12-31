@@ -62,7 +62,9 @@ export function createSaving({ db, onRefusal }: { db: Firestore; onRefusal: () =
         )
       } catch (error) {
         if (error instanceof SaveError) throw error
-        if (canRepeat(error) && attempt < ATTEMPTS) {
+        // A version check can also refuse a change that lost a race. A second try reads the newer record.
+        const mayHaveLostRace = isRefusal(error) && sent && attempt === 1
+        if ((canRepeat(error) || mayHaveLostRace) && attempt < ATTEMPTS) {
           await new Promise((resolve) => setTimeout(resolve, Math.random() * 200 * attempt))
           continue
         }

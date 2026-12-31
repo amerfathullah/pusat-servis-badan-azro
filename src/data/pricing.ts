@@ -70,12 +70,15 @@ export function priceOf(choice: Choice, list: ServisList, booked = NOTHING_BOOKE
     pakejPenuh,
     offer: choice.pakejPenuh ? null : available,
     price: totalOf({ servis, pakejPenuh }),
-    minutes: chargedFor({ servis, pakejPenuh }).reduce((sum, { minutes }) => sum + minutes, 0),
+    minutes: minutesOf({ servis, pakejPenuh }),
   }
 }
 
 /** The price in sen of everything that is charged for. */
 export const totalOf = (booked: Booked) => chargedFor(booked).reduce((sum, { price }) => sum + price, 0)
+
+/** How long everything takes together. */
+export const minutesOf = (booked: Booked) => chargedFor(booked).reduce((sum, { minutes }) => sum + minutes, 0)
 
 /** What is actually charged for: the package stands in for the original four, and added Servis come on top. */
 export function chargedFor({ servis, pakejPenuh }: Booked): BookedServis[] {

@@ -42,6 +42,7 @@ test('a Temu Janji is seen on another device with everything that was entered', 
       servis: [{ id: 'bekam', name: 'Bekam', price: 5000, minutes: 60 }],
       pakejPenuh: null,
       jumlah: 4500,
+      outcome: null,
     },
   ])
   // Who it is for is known too, without opening the list of Pelanggan.
@@ -151,7 +152,7 @@ test('today and Bilangan follow midnight in Malaysia at the end of a month, with
   await book(app, { ...app.data.now() })
   expect(await linesSeenBy(app)).toEqual(['2026-12-31 23:59 #1'])
   const shown = () => {
-    const { today, upcoming } = byDay(app.data.temuJanji.list()!, app.data.now().date)
+    const { today, upcoming } = byDay(app.data.temuJanji.list()!, app.data.now())
     return [today, upcoming].map((list) => list.map(({ date, time, bilangan }) => `${date} ${time} #${bilangan}`))
   }
 
@@ -353,9 +354,9 @@ test('a saved Temu Janji keeps its Jumlah and its Servis as they were when the l
   expect(await listSeenBy(await open())).toEqual([before])
 })
 
-test('earlier days are not read from the database, and an earlier Temu Janji can still be added', async () => {
+test('earlier days with an outcome are not read from the database, and an earlier Temu Janji can still be added', async () => {
   const app = await open()
-  await adminDb.doc('temuJanji/semalam').set({ ...RECORD, tarikh: '2026-12-14', servis: [{ ...COPY, nama: 'Servis Semalam' }] })
+  await adminDb.doc('temuJanji/semalam').set({ ...RECORD, tarikh: '2026-12-14', hasil: 'selesai', servis: [{ ...COPY, nama: 'Servis Semalam' }] })
   await adminDb.doc('temuJanji/hari-ini').set({ ...RECORD, bilangan: 2, servis: [{ ...COPY, nama: 'Servis Hari Ini' }] })
   const answers = app.connection.recordAnswers()
 
@@ -364,7 +365,7 @@ test('earlier days are not read from the database, and an earlier Temu Janji can
   expect(answers()).not.toContain('Servis Semalam')
 
   await book(app, { date: '2026-11-30' })
-  expect(byDay(app.data.temuJanji.list()!, app.data.now().date)).toMatchObject({ today: [{ bilangan: 2 }], upcoming: [] })
+  expect(byDay(app.data.temuJanji.list()!, app.data.now())).toMatchObject({ today: [{ bilangan: 2 }], upcoming: [] })
   expect(app.data.temuJanji.list()).toMatchObject([{ date: '2026-11-30', bilangan: 1 }, { bilangan: 2 }])
 })
 
@@ -419,6 +420,7 @@ const RECORD = {
   servis: [COPY],
   pakejPenuh: null as DocumentData | null,
   jumlah: 5000,
+  hasil: null as string | null,
   versi: 1,
 }
 const PERSON = { nama: 'Aminah', telefon: null, alamat: null, catatan: null, tinjauan: null, kaliSebelum: 0, versi: 1 }
@@ -455,12 +457,16 @@ async function expectClosed(app: Awaited<ReturnType<typeof openApp>>) {
   const removal = writeBatch(db).delete(doc(db, 'temuJanji/ada')).delete(doc(db, 'kiraanPelanggan/budi'))
   await expect(removal.commit()).rejects.toMatchObject(REFUSED)
   await expect(updateDoc(doc(db, 'temuJanji/ada'), { masa: '16:00', versi: 2 })).rejects.toMatchObject(REFUSED)
-  const { load, loadMonth, open, add, edit, remove } = app.data.temuJanji
+  await expect(updateDoc(doc(db, 'temuJanji/ada'), { hasil: 'selesai', versi: 2 })).rejects.toMatchObject(REFUSED)
+  const { load, loadMonth, loadServedTo, open, add, edit, mark, remove } = app.data.temuJanji
   expect(await load()).toBe('failed')
   expect(await loadMonth('2026-12')).toBe('failed')
+  expect(await loadServedTo('budi')).toBe('failed')
   expect(await open('ada')).toBe('failed')
   expect(await add(DETAILS)).toEqual({ problem: 'failed' })
   expect(await edit('ada', DETAILS)).toEqual({ problem: 'failed' })
+  const shown = { ...DETAILS, id: 'ada', bilangan: 1, pelanggan: 'budi', outcome: null }
+  expect(await mark(shown, 'batal')).toEqual({ problem: 'failed' })
   expect(await remove('ada')).toEqual({ problem: 'failed' })
 }
 
@@ -485,6 +491,7 @@ test('every Temu Janji is closed when signed out and to an account that is not a
   // The same changes by the Pemilik are accepted, so they were only refused for who asked.
   await saveAll(pemilik, RECORD)
   await updateDoc(doc(pemilik.db, 'temuJanji/ada'), { masa: '16:00', versi: 2 })
+  await updateDoc(doc(pemilik.db, 'temuJanji/ada'), { hasil: 'selesai', versi: 3 })
   await saved(pemilik.data.temuJanji.remove('ada'))
 })
 
@@ -518,6 +525,8 @@ test.each([
   ['a Jumlah with a fraction of a sen', { ...RECORD, jumlah: 50.5 }],
   ['a Jumlah saved as text', { ...RECORD, jumlah: '5000' }],
   ['an unknown field', { ...RECORD, catatan: 'Contoh' }],
+  ['an unknown outcome', { ...RECORD, hasil: 'siap' }],
+  ['an outcome from the start', { ...RECORD, hasil: 'selesai' }],
 ] as const)('a Temu Janji with %s is refused', async (_name, record) => {
   const app = await open()
   await adminDb.doc('pelanggan/aminah').set(PERSON)
@@ -569,7 +578,8 @@ function changeAll(app: Awaited<ReturnType<typeof openApp>>, record: DocumentDat
 const CHANGED = { ...RECORD, masa: '16:00', versi: 2 }
 
 test.each([
-  ...(Object.keys(RECORD) as (keyof typeof RECORD)[]).map((field) => {
+  // One saved before there were outcomes has no `hasil`, so Undur may leave it out.
+  ...(Object.keys(RECORD) as (keyof typeof RECORD)[]).filter((field) => field !== 'hasil').map((field) => {
     return [`no ${field}`, Object.fromEntries(Object.entries(CHANGED).filter(([key]) => key !== field))] as const
   }),
   ['the version it already had', { ...CHANGED, versi: 1 }],
@@ -582,6 +592,10 @@ test.each([
   ['a badly formed Pakej Penuh', { ...CHANGED, pakejPenuh: { ...COPY, harga: '150' } }],
   ['a negative Jumlah', { ...CHANGED, jumlah: -1 }],
   ['an unknown field', { ...CHANGED, catatan: 'Contoh' }],
+  ['an unknown outcome', { ...CHANGED, hasil: 'siap' }],
+  ['an empty outcome', { ...CHANGED, hasil: '' }],
+  ['an outcome in other letters', { ...CHANGED, hasil: 'Selesai' }],
+  ['an outcome that is not a word', { ...CHANGED, hasil: true }],
   ['another Bilangan in the same month', { ...CHANGED, bilangan: 2 }],
 ] as const)('an edit that leaves a Temu Janji with %s is refused', async (_name, record) => {
   const app = await open()

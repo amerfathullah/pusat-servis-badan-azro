@@ -28,6 +28,10 @@ export type SaveProblem =
   /** A Temu Janji uses the Servis or the Pelanggan, so it cannot be taken away. */
   | 'servis-used'
   | 'pelanggan-used'
+  /** Selesai or Tidak Hadir before the Temu Janji has started. */
+  | 'not-started'
+  /** A Selesai or Tidak Hadir that would move to a time still to come. */
+  | 'has-outcome'
   /** Anything else. Nothing was saved. */
   | 'failed'
 
@@ -89,6 +93,26 @@ export function createSaving({ db, onRefusal }: { db: Firestore; onRefusal: () =
   }
 
   /**
+   * Makes a change that names every record it writes. Browsers can send a change twice by themselves. The access rules
+   * refuse the second one, although the first was saved. So a next try first looks whether the last one was, because
+   * it would otherwise take its own change for one from another device.
+   */
+  async function changeRecords<Written extends WrittenRecord>(
+    update: (transaction: Transaction, read: ReadRecord) => Promise<Written[]>,
+  ): Promise<Written[]> {
+    let tried: Written[] | null = null
+    return change(async (transaction) => {
+      const read = readOnce(transaction)
+      if (tried) {
+        const found = await Promise.all(tried.map(({ record }) => read(record)))
+        if (tried.every(({ data }, index) => holdsSame(found[index] ?? null, data))) return tried
+      }
+      tried = await update(transaction, read)
+      return tried
+    })
+  }
+
+  /**
    * Changes several records together, and offers one Undur for all of them.
    * The database keeps a version with each record, so Undur can tell whether
    * anything has changed since, whatever kind of record it is. `onWritten` hears
@@ -98,32 +122,30 @@ export function createSaving({ db, onRefusal }: { db: Firestore; onRefusal: () =
     plan: (read: ReadRecord) => Promise<RecordChange[]>,
     onWritten: (written: WrittenRecord[]) => void = () => {},
   ): Promise<SaveResult> {
-    let changed: (RecordChange & { before: DocumentData | null; after: DocumentData | null })[]
+    let changed: (RecordChange & WrittenRecord & { before: DocumentData | null })[]
     try {
-      changed = await change(async (transaction) => {
-        const read = readOnce(transaction)
+      changed = await changeRecords(async (transaction, read) => {
         const changes = await plan(read)
         const before = await Promise.all(changes.map(({ record }) => read(record)))
         return changes.map((change, index) => {
           const current = before[index] ?? null
-          return { ...change, before: current, after: write(transaction, change.record, current, change.next) }
+          return { ...change, before: current, data: write(transaction, change.record, current, change.next) }
         })
       })
     } catch (error) {
       return { problem: problemOf(error) }
     }
-    onWritten(changed.map(({ record, after }) => ({ record, data: after })))
+    onWritten(changed)
 
     async function undo() {
       const undoable = changed.filter((change) => change.undo !== 'keep')
       try {
-        const restored = await change(async (transaction) => {
-          const read = readOnce(transaction)
+        const restored = await changeRecords(async (transaction, read) => {
           const current = await Promise.all(undoable.map(({ record }) => read(record)))
-          const next = undoable.map(({ before, after, undo, whenChanged = 'changed' }, index) => {
+          const next = undoable.map(({ before, data, undo, whenChanged = 'changed' }, index) => {
             const now = current[index] ?? null
             if (typeof undo === 'function') return undo(now)
-            if (now?.versi !== after?.versi) throw new SaveError(whenChanged)
+            if (now?.versi !== data?.versi) throw new SaveError(whenChanged)
             return before
           })
           return undoable.map(({ record, before }, index) => ({
@@ -195,6 +217,13 @@ function write(
   const next = { ...data, versi: (current?.versi ?? lastVersion) + 1 }
   transaction.set(record, next)
   return next
+}
+
+/** Whether both hold the same. The database gives fields back in an order of its own. */
+function holdsSame(a: DocumentData | null, b: DocumentData | null) {
+  const inOrder = (_name: string, value: unknown) =>
+    value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort()) : value
+  return JSON.stringify(a, inOrder) === JSON.stringify(b, inOrder)
 }
 
 function problemOf(error: unknown): SaveProblem {

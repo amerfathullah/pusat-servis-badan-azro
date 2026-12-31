@@ -162,6 +162,58 @@ const TEMU_JANJI = [
       jumlah: 0,
     },
   },
+  {
+    savedBy: 'the first release with outcomes, without one',
+    id: 'belum-ditanda',
+    record: {
+      tarikh: '2026-12-15',
+      masa: '14:30',
+      bilangan: 7,
+      pelanggan: 'pelanggan-lama',
+      servis: [{ id: 'servis-lama', nama: 'Bedak Lama (Contoh)', harga: 3050, tempoh: 30 }],
+      pakejPenuh: null,
+      jumlah: 3050,
+      hasil: null,
+      versi: 1,
+    },
+    reads: {
+      id: 'belum-ditanda',
+      date: '2026-12-15',
+      time: '14:30',
+      bilangan: 7,
+      pelanggan: 'pelanggan-lama',
+      servis: [{ id: 'servis-lama', name: 'Bedak Lama (Contoh)', price: 3050, minutes: 30 }],
+      pakejPenuh: null,
+      jumlah: 3050,
+      outcome: null,
+    },
+  },
+  {
+    savedBy: 'the first release with outcomes, with one',
+    id: 'batal-lama',
+    record: {
+      tarikh: '2026-12-15',
+      masa: '14:30',
+      bilangan: 7,
+      pelanggan: 'pelanggan-lama',
+      servis: [{ id: 'servis-lama', nama: 'Bedak Lama (Contoh)', harga: 3050, tempoh: 30 }],
+      pakejPenuh: null,
+      jumlah: 3050,
+      hasil: 'batal',
+      versi: 2,
+    },
+    reads: {
+      id: 'batal-lama',
+      date: '2026-12-15',
+      time: '14:30',
+      bilangan: 7,
+      pelanggan: 'pelanggan-lama',
+      servis: [{ id: 'servis-lama', name: 'Bedak Lama (Contoh)', price: 3050, minutes: 30 }],
+      pakejPenuh: null,
+      jumlah: 3050,
+      outcome: 'batal',
+    },
+  },
 ]
 
 /** The records that release kept beside a Temu Janji. */
@@ -181,9 +233,18 @@ const BESIDE_TEMU_JANJI = {
   },
 }
 
-test.each(TEMU_JANJI)('a Temu Janji saved by $savedBy can be read, and the next one follows it', async ({ id, record, reads }) => {
+/** Puts a Temu Janji in the database with everything that was kept beside it. */
+async function store(id: string, record: object) {
   await adminDb.doc(`temuJanji/${id}`).set(record)
   for (const [path, beside] of Object.entries(BESIDE_TEMU_JANJI)) await adminDb.doc(path).set(beside)
+}
+
+/** Those from before there were outcomes read as having none. */
+const withOutcome = <Reads extends object>(reads: Reads) => ({ outcome: null, ...reads })
+
+test.each(TEMU_JANJI)('a Temu Janji saved by $savedBy can be read, and the next one follows it', async ({ id, record, reads: details }) => {
+  const reads = withOutcome(details)
+  await store(id, record)
 
   const app = await openAsPemilik({ clock: () => new Date('2026-12-15T04:00:00Z') })
   expect(await app.data.temuJanji.load()).toBeNull()
@@ -199,9 +260,9 @@ test.each(TEMU_JANJI)('a Temu Janji saved by $savedBy can be read, and the next 
   expect(await app.data.servis.remove('servis-lama')).toEqual({ problem: 'servis-used' })
 })
 
-test.each(TEMU_JANJI)('a Temu Janji saved by $savedBy can be edited, moved and deleted, and each undone', async ({ id, record, reads }) => {
-  await adminDb.doc(`temuJanji/${id}`).set(record)
-  for (const [path, beside] of Object.entries(BESIDE_TEMU_JANJI)) await adminDb.doc(path).set(beside)
+test.each(TEMU_JANJI)('a Temu Janji saved by $savedBy can be edited, moved and deleted, and each undone', async ({ id, record, reads: details }) => {
+  const reads = withOutcome(details)
+  await store(id, record)
 
   const app = await openAsPemilik({ clock: () => new Date('2026-12-15T04:00:00Z') })
   expect(await app.data.temuJanji.open(id)).toBeNull()
@@ -221,4 +282,34 @@ test.each(TEMU_JANJI)('a Temu Janji saved by $savedBy can be edited, moved and d
   if (removed.problem !== null) throw new Error(`not saved: ${removed.problem}`)
   expect(await removed.undo()).toBeNull()
   expect(app.data.temuJanji.get(id)).toEqual({ ...reads, time: '10:00' })
+})
+
+test.each(TEMU_JANJI)('a Temu Janji saved by $savedBy can be given an outcome, which can be cleared and undone', async ({ id, record, reads: details }) => {
+  const reads = withOutcome(details)
+  await store(id, record)
+
+  const app = await openAsPemilik({ clock: () => new Date('2026-12-31T04:00:00Z') })
+  const { temuJanji } = app.data
+  expect(await temuJanji.open(id)).toBeNull()
+  const marked = await temuJanji.mark(temuJanji.get(id)!, 'selesai')
+  if (marked.problem !== null) throw new Error(`not saved: ${marked.problem}`)
+  expect(temuJanji.get(id)).toEqual({ ...reads, outcome: 'selesai' })
+  expect(await marked.undo()).toBeNull()
+  expect(temuJanji.get(id)).toEqual(reads)
+  expect(await temuJanji.mark(temuJanji.get(id)!, null)).toMatchObject({ problem: null })
+  expect(temuJanji.get(id)).toEqual({ ...reads, outcome: null })
+})
+
+test.each(TEMU_JANJI)('an earlier Temu Janji saved by $savedBy stays in its month and can be opened after Hari Ini was loaded', async ({ id, record, reads: details }) => {
+  const reads = withOutcome(details)
+  await store(id, record)
+
+  const app = await openAsPemilik({ clock: () => new Date('2027-02-01T04:00:00Z') })
+  const { temuJanji } = app.data
+  expect(await temuJanji.loadMonth('2026-12')).toBeNull()
+  expect(await temuJanji.load()).toBeNull()
+
+  expect(temuJanji.inMonth('2026-12')).toEqual([reads])
+  expect(await temuJanji.open(id)).toBeNull()
+  expect(temuJanji.get(id)).toEqual(reads)
 })

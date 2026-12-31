@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import type { DataLayer } from '../data/data-layer.ts'
 import type { LoadProblem } from '../data/reading.ts'
-import type { TemuJanji } from '../data/temu-janji.ts'
+import { countsInMonth, type TemuJanji } from '../data/temu-janji.ts'
 import { columnOf, datesIn, isDate, isMonth, monthAfter, monthOf, partsOf, showDate, showMonth, showWeekday, WEEKDAYS } from '../dates.ts'
 import { Field } from './Field.tsx'
 import { LoadProblemMessage } from './LoadProblemMessage.tsx'
@@ -10,7 +10,7 @@ import { MONTH } from './paths.ts'
 import { useChanges } from './Saves.tsx'
 import { TemuJanjiEntries } from './TemuJanjiEntries.tsx'
 import { useOnReturn } from './useOnReturn.ts'
-import { useToday } from './useToday.ts'
+import { useToday } from './useNow.ts'
 
 /** Any month, with how many Temu Janji each day has, and those of the day that was tapped. */
 export function MonthScreen({ data }: { data: DataLayer }) {
@@ -97,7 +97,8 @@ function Month({ data, month, day, today }: { data: DataLayer; month: string; da
             <Day key={day} data={data} date={day} list={list.filter(({ date }) => date === day)} />
           ) : (
             <p className="meta-note">
-              Angka dalam kotak ialah banyaknya Temu Janji pada hari itu. Tekan satu hari untuk melihatnya.
+              Angka dalam kotak ialah banyaknya Temu Janji pada hari itu, tidak termasuk Batal dan Tidak Hadir. Tekan satu
+              hari untuk melihat semuanya.
             </p>
           )}
         </>
@@ -116,7 +117,7 @@ function Calendar({ list, month, day, today }: { list: TemuJanji[]; month: strin
       </div>
       <ol>
         {datesIn(month).map((date) => {
-          const count = list.filter((temuJanji) => temuJanji.date === date).length
+          const count = list.filter((temuJanji) => temuJanji.date === date && countsInMonth(temuJanji)).length
           const number = Number(date.slice(8))
           const name = `${showWeekday(date)}, ${number} ${partsOf(date).month}`
           return (

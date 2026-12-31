@@ -9,11 +9,12 @@ import { MONTH } from './paths.ts'
 import { useChanges } from './Saves.tsx'
 import { TemuJanjiEntries } from './TemuJanjiEntries.tsx'
 import { useOnReturn } from './useOnReturn.ts'
-import { useToday } from './useToday.ts'
+import { useNow } from './useNow.ts'
 
-/** Today's Temu Janji, then the upcoming ones. */
+/** Those that are Belum Disahkan, then today's other Temu Janji, then the upcoming ones. */
 export function HariIni({ data }: { data: DataLayer }) {
-  const today = useToday(data)
+  const now = useNow(data)
+  const today = now.date
   const list = useSyncExternalStore(data.temuJanji.subscribe, data.temuJanji.list)
   const [problem, setProblem] = useState<LoadProblem | null>(null)
 
@@ -22,7 +23,7 @@ export function HariIni({ data }: { data: DataLayer }) {
   useEffect(load, [load, changes])
   useOnReturn(load)
 
-  const days = list && byDay(list, today)
+  const days = list && byDay(list, now)
   return (
     <>
       <Link to={`${MONTH}/${monthOf(today)}`} className="text-link">
@@ -32,9 +33,17 @@ export function HariIni({ data }: { data: DataLayer }) {
       {!days && !problem && <p role="status">Memuatkan…</p>}
       {days && (
         <>
+          {days.unconfirmed.length > 0 && (
+            <section className="day" aria-labelledby="belum-disahkan">
+              <h2 id="belum-disahkan">Belum Disahkan</h2>
+              <TemuJanjiEntries data={data} list={days.unconfirmed} withDate withMarking />
+            </section>
+          )}
           <section className="day" aria-label="Hari ini">
             {days.today.length === 0 ? (
-              <p>Tiada Temu Janji pada {showDate(today)}.</p>
+              <p>
+                Tiada Temu Janji{days.unconfirmed.some(({ date }) => date === today) && ' lain'} pada {showDate(today)}.
+              </p>
             ) : (
               <>
                 <p>{showDate(today)}</p>

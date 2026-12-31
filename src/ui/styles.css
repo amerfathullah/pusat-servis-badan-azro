@@ -13,6 +13,7 @@
   --on-primary: #ffffff;
   --charcoal: #1e1e1e;
   --accent: #ae0606;
+  --on-accent: #ffffff;
   --canvas: #ffffff;
   --chrome: #f5f6f6;
   --band: #eaecec;
@@ -201,6 +202,19 @@ a.button-outline {
   color: var(--primary);
 }
 
+/* Kept apart from the buttons above it, so that Batal is not taken for Padam. */
+.outcome {
+  margin-top: 32px;
+}
+
+.record-link + .mark-outcome {
+  margin-top: 16px;
+}
+
+.mark-outcome .meta-note {
+  margin: 8px 0 0;
+}
+
 .records h3 {
   margin: 0 0 8px;
   color: var(--ink);
@@ -230,8 +244,17 @@ a.button-outline {
   margin-top: 24px;
 }
 
+.history {
+  margin-top: 40px;
+}
+
+.history .records {
+  margin-top: 0;
+}
+
 /* An address keeps the lines it was typed with. */
-.details dd {
+.details dd,
+.history dd {
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
@@ -244,6 +267,11 @@ a.button-outline {
   color: var(--ink);
   font-size: 14px;
   line-height: 21px;
+}
+
+.badge-accent {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .form {

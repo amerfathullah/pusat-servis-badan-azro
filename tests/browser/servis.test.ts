@@ -203,11 +203,14 @@ test('everything that can be tapped is at least 44px, and nothing runs off the s
   await tab(page, 'Lagi').tap()
   const targets = page.locator('main, .toast, dialog').locator('a, button, input')
   const expectLargeTargets = async () => {
-    for (const target of await targets.all()) {
-      const box = (await target.boundingBox())!
-      expect(box.height, await target.innerText()).toBeGreaterThanOrEqual(44)
-      expect(box.width, await target.innerText()).toBeGreaterThanOrEqual(44)
-    }
+    // Measured all at once, because the Undur message can go away and the list can change in between.
+    const sizes = await targets.evaluateAll((elements) =>
+      elements.map((element) => {
+        const { width, height } = element.getBoundingClientRect()
+        return { target: element.textContent, width, height }
+      }),
+    )
+    expect(sizes.filter(({ width, height }) => width < 44 || height < 44)).toEqual([])
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
   }
   await expect(targets.first()).toBeVisible()

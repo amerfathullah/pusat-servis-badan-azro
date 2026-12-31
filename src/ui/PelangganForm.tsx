@@ -95,7 +95,7 @@ export function PelangganForm(props: {
       />
       <TinjauanChoices chosen={tinjauan} onChoose={setTinjauan} />
       <Field
-        label="Kali Servis sebelum aplikasi ini"
+        label="Bilangan Servis"
         name="earlierVisits"
         inputMode="numeric"
         defaultValue={initial?.earlierVisits ?? 0}

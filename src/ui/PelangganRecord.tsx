@@ -55,7 +55,7 @@ function Details({ data, id }: { data: DataLayer; id: string }) {
             <Detail label="Alamat" value={pelanggan.address} />
             <Detail label="Catatan" value={pelanggan.notes} />
             <Detail label="Tinjauan" value={pelanggan.tinjauan && TINJAUAN[pelanggan.tinjauan]} />
-            <Detail label="Kali Servis sebelum aplikasi ini" value={String(pelanggan.earlierVisits)} />
+            <Detail label="Bilangan Servis" value={String(pelanggan.earlierVisits)} />
           </dl>
         </>
       ) : pelanggan === null ? (

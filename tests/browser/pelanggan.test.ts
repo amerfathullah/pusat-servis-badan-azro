@@ -57,7 +57,7 @@ test('the Pemilik adds a Pelanggan, finds them by name or number, and edits them
   await page.getByLabel('Catatan').fill('Suka datang waktu pagi')
   await button(page, 'TikTok').tap()
   await expect(button(page, 'TikTok')).toHaveAttribute('aria-pressed', 'true')
-  await page.getByLabel('Kali Servis sebelum aplikasi ini').fill('12')
+  await page.getByLabel('Bilangan Servis').fill('12')
   await button(page, 'Simpan').tap()
   await expect(entry(page, name)).toContainText(phone)
 
@@ -115,11 +115,11 @@ test('the form asks only for the agreed details', async ({ page }) => {
     'Nombor telefon',
     'Alamat',
     'Catatan',
-    'Kali Servis sebelum aplikasi ini',
+    'Bilangan Servis',
   ])
   const choices = form.getByRole('group', { name: 'Tinjauan' }).getByRole('button')
   await expect(choices).toHaveText(['TikTok', 'Facebook', 'WhatsApp', 'Kawan/Keluarga', 'Lalu di kedai', 'Lain-lain'])
-  await expect(page.getByLabel('Kali Servis sebelum aplikasi ini')).toHaveValue('0')
+  await expect(page.getByLabel('Bilangan Servis')).toHaveValue('0')
 })
 
 test('a badly typed form says what to fix, keeps what was typed and saves nothing', async ({ page }) => {
@@ -130,14 +130,14 @@ test('a badly typed form says what to fix, keeps what was typed and saves nothin
   await expect(page.getByLabel('Nama', { exact: true })).toBeFocused()
 
   await fill(page, { phone: '012-345' })
-  await page.getByLabel('Kali Servis sebelum aplikasi ini').fill('1.5')
+  await page.getByLabel('Bilangan Servis').fill('1.5')
   await button(page, 'Simpan').tap()
 
   const phone = page.getByLabel('Nombor telefon', { exact: true })
   await expect(phone).toHaveAccessibleDescription(/^Nombor telefon ini tidak boleh digunakan/)
   await expect(phone).toBeFocused()
   await expect(phone).toHaveValue('012-345')
-  await expect(page.getByLabel('Kali Servis sebelum aplikasi ini')).toHaveAccessibleDescription(
+  await expect(page.getByLabel('Bilangan Servis')).toHaveAccessibleDescription(
     'Taip nombor bulat antara 0 hingga 9999.',
   )
 })

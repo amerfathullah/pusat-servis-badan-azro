@@ -2,17 +2,12 @@ import { FirebaseError } from 'firebase/app'
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type Auth } from 'firebase/auth'
 import { doc, getDocFromServer, type Firestore } from 'firebase/firestore'
 import type { Clock } from '../clock.ts'
+import { malaysianTime } from '../dates.ts'
 import { createPelangganList } from './pelanggan.ts'
 import { askingAnew } from './reading.ts'
 import { createSaving, isOffline, isRefusal } from './saving.ts'
 import { createServisList } from './servis.ts'
-
-const malaysiaDate = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Kuala_Lumpur',
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-})
+import { createTemuJanjiList } from './temu-janji.ts'
 
 export interface Settings {
   /** Null until the record is created. */
@@ -38,6 +33,9 @@ export function createDataLayer({ auth, db, clock }: { auth: Auth; db: Firestore
   const settingsRecord = doc(db, 'tetapan', 'utama')
   const saving = createSaving({ db, onRefusal: recheckAccess })
   const pelanggan = createPelangganList({ db, saving, onRefusal: recheckAccess })
+  const servis = createServisList({ db, saving, onRefusal: recheckAccess })
+  const now = () => malaysianTime(clock())
+  const temuJanji = createTemuJanjiList({ db, saving, pelanggan, servis, now, onRefusal: recheckAccess })
   const listeners = new Set<() => void>()
   let access: Access = { status: 'checking' }
   let signingOut = false
@@ -80,6 +78,7 @@ export function createDataLayer({ auth, db, clock }: { auth: Auth; db: Firestore
 
   onAuthStateChanged(auth, (user) => {
     pelanggan.forget()
+    temuJanji.forget()
     if (user) {
       setAccess({ status: 'checking' })
       void recheckAccess()
@@ -110,12 +109,14 @@ export function createDataLayer({ auth, db, clock }: { auth: Auth; db: Firestore
       await recheckAccess()
     },
 
-    servis: createServisList({ db, saving, onRefusal: recheckAccess }),
+    servis,
 
     pelanggan,
 
-    /** Today's date in Malaysia, as 31/12/2026. */
-    today: () => malaysiaDate.format(clock()),
+    temuJanji,
+
+    /** The date and time in Malaysia, whatever the device is set to. */
+    now,
 
     /** Opens Google's window. Resolves to what went wrong, or null once signed in. */
     async signIn(): Promise<SignInProblem | null> {

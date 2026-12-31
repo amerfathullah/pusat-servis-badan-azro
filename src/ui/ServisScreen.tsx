@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { DataLayer } from '../data/data-layer.ts'
-import type { LoadProblem } from '../data/reading.ts'
 import {
   MAX_MINUTES,
   MAX_NAME,
@@ -16,8 +15,8 @@ import { ConfirmDialog } from './ConfirmDialog.tsx'
 import { Field } from './Field.tsx'
 import { LoadProblemMessage } from './LoadProblemMessage.tsx'
 import { SaveProblemMessage } from './SaveProblemMessage.tsx'
-import { useChanges, useSave } from './Saves.tsx'
-import { useOnReturn } from './useOnReturn.ts'
+import { useSave } from './Saves.tsx'
+import { useServisList } from './useServisList.ts'
 
 const names = new Intl.ListFormat('ms', { type: 'conjunction' })
 
@@ -232,31 +231,6 @@ function ServisForm(props: {
       </div>
     </form>
   )
-}
-
-function useServisList(data: DataLayer) {
-  const changes = useChanges()
-  const [list, setList] = useState<ServisList | null>(null)
-  const [problem, setProblem] = useState<LoadProblem | null>(null)
-  /** The value of `changes` that the latest load answers. */
-  const [loadedFor, setLoadedFor] = useState(changes)
-  const latestLoad = useRef(0)
-
-  const reload = useCallback(() => {
-    const load = ++latestLoad.current
-    return data.servis.load().then((loaded) => {
-      // A slower, older answer must not replace a newer one.
-      if (load !== latestLoad.current) return
-      setLoadedFor(changes)
-      setProblem(loaded.problem)
-      if (loaded.problem === null) setList(loaded)
-    })
-  }, [data, changes])
-
-  useEffect(() => void reload(), [reload])
-  useOnReturn(reload)
-
-  return { list, problem, outdated: loadedFor !== changes, reload }
 }
 
 /** Keeps an open form on the screen, with what was typed, even after another device deleted its Servis. */

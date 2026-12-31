@@ -54,6 +54,7 @@ export async function expectLargeTargets(page: Page) {
   const sizes = await page
     .locator('main, .toast, dialog')
     .locator('a, button, input, textarea')
+    .or(page.locator('.button-floating'))
     .evaluateAll((elements) =>
       elements.map((element) => {
         const { width, height } = element.getBoundingClientRect()
@@ -66,7 +67,14 @@ export async function expectLargeTargets(page: Page) {
 }
 
 /** Saves a Pelanggan the way another device would, without this page knowing. */
-export async function addPelangganElsewhere(name: string, notes: string | null = null) {
-  const record = { nama: name, telefon: null, alamat: null, catatan: notes, tinjauan: null, kaliSebelum: 0, versi: 1 }
-  await adminDb.collection('pelanggan').add(record)
+export async function addPelangganElsewhere(name: string, notes: string | null = null, phone: string | null = null) {
+  const record = { nama: name, telefon: phone, alamat: null, catatan: notes, tinjauan: null, kaliSebelum: 0, versi: 1 }
+  const { id } = await adminDb.collection('pelanggan').add(record)
+  if (phone) await adminDb.doc(`nomborTelefon/${phone}`).set({ pelanggan: id, versi: 1 })
+}
+
+/** An invented mobile number, as 012-345 6789. */
+export function uniqueNumber() {
+  const digits = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10_000_000).padStart(7, '0')
+  return `012-${digits.slice(0, 3)} ${digits.slice(3)}`
 }

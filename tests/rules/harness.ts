@@ -39,8 +39,8 @@ afterEach(async () => {
 })
 
 /** An installed copy with the Pemilik signed in. */
-export async function openAsPemilik() {
-  const app = await openApp()
+export async function openAsPemilik(options: { clock?: Clock } = {}) {
+  const app = await openApp(options)
   await app.googleSignIn(PEMILIK)
   await app.waitForAccess('allowed')
   return app

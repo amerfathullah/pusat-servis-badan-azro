@@ -1,7 +1,7 @@
 import { collection, doc, getDocsFromServer, type DocumentData, type DocumentSnapshot, type Firestore } from 'firebase/firestore'
 import { parseRinggit } from '../money.ts'
 import { askingAnew, loadProblemAfter, type LoadProblem } from './reading.ts'
-import { SaveError, type SaveResult, type Saving } from './saving.ts'
+import { SaveError, type ReadRecord, type RecordChange, type SaveResult, type Saving } from './saving.ts'
 
 export interface Servis {
   /** Never changes, even when the name does. */
@@ -42,9 +42,15 @@ const STARTING_LIST = new Map([
   [PAKEJ_PENUH, { nama: 'Pakej Penuh', harga: 15000, tempoh: 180 }],
 ])
 const STARTING_IDS = [...STARTING_LIST.keys()]
+/** The Servis that Pakej Penuh is made of, whatever they are called now. */
+export const ORIGINAL_FOUR = STARTING_IDS.filter((id) => id !== PAKEJ_PENUH)
+
+export type ServisRecords = ReturnType<typeof createServisList>
 
 export function createServisList({ db, saving, onRefusal }: { db: Firestore; saving: Saving; onRefusal: () => Promise<void> }) {
   const records = collection(db, 'servis')
+  /** Marks each added Servis that was ever booked, so that it cannot be deleted. The starting list never can. */
+  const used = collection(db, 'servisDigunakan')
   const readAll = askingAnew(() => getDocsFromServer(records))
 
   /** These can never be deleted, so finding one means the list was already created. */
@@ -82,7 +88,11 @@ export function createServisList({ db, saving, onRefusal }: { db: Firestore; sav
     },
 
     add(details: ServisDetails): Promise<SaveResult> {
-      return saving.saveRecord(doc(records), () => ({ ...toFields(details), tersembunyi: false }))
+      const record = doc(records)
+      return saving.saveRecords(async () => [
+        { record, next: { ...toFields(details), tersembunyi: false } },
+        { record: doc(used, record.id), next: null, undo: refuseIfUsed },
+      ])
     },
 
     edit(id: string, details: ServisDetails): Promise<SaveResult> {
@@ -94,12 +104,33 @@ export function createServisList({ db, saving, onRefusal }: { db: Firestore; sav
     show: (id: string) => update(id, { tersembunyi: false }),
 
     remove(id: string): Promise<SaveResult> {
-      return saving.saveRecord(doc(records, id), (current) => {
+      const record = doc(records, id)
+      return saving.saveRecords(async (read) => {
+        const [current, mark] = await Promise.all([read(record), read(doc(used, id))])
         if (!current) throw new SaveError('missing')
-        return null
+        refuseIfUsed(mark)
+        return [{ record, next: null }]
       })
     },
+
+    /** The part of saving a new Temu Janji that concerns its Servis. Those that could be deleted no longer can. */
+    async planForTemuJanji(read: ReadRecord, ids: string[]): Promise<RecordChange[]> {
+      const changes = ids
+        .filter((id) => !STARTING_LIST.has(id))
+        .map(async (id): Promise<RecordChange> => {
+          const record = doc(used, id)
+          const [servis, mark] = await Promise.all([read(doc(records, id)), read(record)])
+          if (!servis) throw new SaveError('servis-gone')
+          return { record, next: mark ?? {}, undo: 'keep' }
+        })
+      return Promise.all(changes)
+    },
   }
+}
+
+function refuseIfUsed(mark: DocumentData | null) {
+  if (mark) throw new SaveError('servis-used')
+  return mark
 }
 
 /** Turns what was typed into a Servis, or says which fields are `wrong`. firestore.rules has the same limits. */

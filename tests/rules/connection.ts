@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 export async function openConnection() {
   const sockets = new Set<Socket>()
   const answers = new Map<Socket, Socket>()
+  let recording: Buffer[] | null = null
   const server = createServer((client) => {
     const upstream = connect(8080, '127.0.0.1')
     for (const [socket, other] of [[client, upstream], [upstream, client]] as const) {
@@ -17,6 +18,7 @@ export async function openConnection() {
       })
     }
     answers.set(upstream, client)
+    upstream.on('data', (chunk: Buffer) => recording?.push(chunk))
     client.pipe(upstream).pipe(client)
   })
   const listen = (port: number) => new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve))
@@ -39,5 +41,11 @@ export async function openConnection() {
     while (![...answers.keys()].some((upstream) => upstream.readableLength > 0)) await delay(10)
     await delay(200)
   }
-  return { port, cut, restore: () => listen(port), holdAnswers, answerHeld }
+  /** Keeps everything the database answers from now on. The returned function gives it as text. */
+  const recordAnswers = () => {
+    const received: Buffer[] = []
+    recording = received
+    return () => Buffer.concat(received).toString()
+  }
+  return { port, cut, restore: () => listen(port), holdAnswers, answerHeld, recordAnswers }
 }

@@ -23,6 +23,7 @@
   --ink-nav: #545454;
   --hairline: #56655c;
   --rounded-md: 8px;
+  --floating: 58px;
   --bottom-bar: calc(56px + env(safe-area-inset-bottom));
 }
 
@@ -100,6 +101,27 @@ p {
   color: var(--primary-deep);
 }
 
+/* The one control that follows the page. */
+.button-floating {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + var(--bottom-bar));
+  display: flex;
+  align-items: center;
+  height: var(--floating);
+  padding: 16px 20px;
+  border-radius: var(--rounded-md);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 14px;
+  line-height: 21px;
+  text-decoration: none;
+}
+
+.button-floating:focus-visible {
+  outline-color: var(--ink);
+}
+
 .button-outline:disabled {
   background: var(--chrome);
   color: var(--ink-meta);
@@ -169,6 +191,14 @@ p {
 
 .record-link > span {
   color: var(--primary);
+}
+
+.records h3 {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 22px;
 }
 
 .records h2:last-child {
@@ -279,6 +309,47 @@ p {
   margin-bottom: 12px;
 }
 
+.date-parts {
+  display: flex;
+  gap: 24px;
+}
+
+dl.date-parts {
+  margin-bottom: 16px;
+}
+
+.date-parts dd {
+  margin: 0;
+}
+
+.suggestions .button-outline {
+  text-align: left;
+}
+
+/* A choice that is on offer or already made, with the button that changes it. */
+.settled {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin-top: 8px;
+}
+
+.field .settled p {
+  margin: 0;
+}
+
+/* Hari Ini */
+
+.day + .day {
+  margin-top: 40px;
+}
+
+.day .records {
+  margin-top: 0;
+}
+
 /* Over the page: Undur and delete confirmation */
 
 .toast-area {
@@ -307,9 +378,19 @@ p {
   margin: 0;
 }
 
-/* Room to scroll the end of a list out from under the toast, even its longest message. */
+/* The floating button stays in reach under the toast. */
+body:has(.button-floating) .toast-area {
+  bottom: calc(32px + var(--floating) + var(--bottom-bar));
+}
+
+/* Room to scroll the end of a list out from under the floating button. */
+body:has(.button-floating) .content {
+  padding-bottom: calc(32px + var(--floating) + var(--bottom-bar));
+}
+
+/* The same for the toast above it, even its longest message. */
 body:has(.toast) .content {
-  padding-bottom: calc(280px + var(--bottom-bar));
+  padding-bottom: calc(296px + var(--floating) + var(--bottom-bar));
 }
 
 .modal {
@@ -330,6 +411,15 @@ body:has(.toast) .content {
 @media (min-width: 768px) {
   .toast-area {
     bottom: 24px;
+  }
+
+  .button-floating {
+    right: 24px;
+    bottom: 24px;
+  }
+
+  body:has(.button-floating) .toast-area {
+    bottom: calc(40px + var(--floating));
   }
 }
 

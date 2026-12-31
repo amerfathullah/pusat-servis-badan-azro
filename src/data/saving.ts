@@ -18,6 +18,12 @@ export type SaveProblem =
   | 'changed'
   /** Another Pelanggan has the phone number. */
   | 'taken'
+  /** A Servis or the Pelanggan chosen for a Temu Janji no longer exists. */
+  | 'servis-gone'
+  | 'pelanggan-gone'
+  /** A Temu Janji uses the Servis or the Pelanggan, so it cannot be taken away. */
+  | 'servis-used'
+  | 'pelanggan-used'
   /** Anything else. Nothing was saved. */
   | 'failed'
 
@@ -64,8 +70,9 @@ export function createSaving({ db, onRefusal }: { db: Firestore; onRefusal: () =
         )
       } catch (error) {
         if (error instanceof SaveError) throw error
-        // A version check can also refuse a change that lost a race. A second try reads the newer record.
-        const mayHaveLostRace = isRefusal(error) && sent && attempt === 1
+        // The access rules can also refuse a change that lost a race, because its versions or Bilangan are
+        // then out of date. The next try reads the newer records. A refused read means access is gone.
+        const mayHaveLostRace = isRefusal(error) && sent
         if ((canRepeat(error) || mayHaveLostRace) && attempt < ATTEMPTS) {
           await new Promise((resolve) => setTimeout(resolve, Math.random() * 200 * attempt))
           continue
@@ -95,7 +102,7 @@ export function createSaving({ db, onRefusal }: { db: Firestore; onRefusal: () =
         const before = await Promise.all(changes.map(({ record }) => read(record)))
         return changes.map((change, index) => {
           const current = before[index] ?? null
-          return { ...change, before: current, after: write(transaction, change.record, change.next, current?.versi ?? 0) }
+          return { ...change, before: current, after: write(transaction, change.record, current, change.next) }
         })
       })
     } catch (error) {
@@ -104,16 +111,20 @@ export function createSaving({ db, onRefusal }: { db: Firestore; onRefusal: () =
     onWritten(changed.map(({ record, after }) => ({ record, data: after })))
 
     async function undo() {
+      const undoable = changed.filter((change) => change.undo !== 'keep')
       try {
         const restored = await change(async (transaction) => {
           const read = readOnce(transaction)
-          const current = await Promise.all(changed.map(({ record }) => read(record)))
-          changed.forEach(({ after, whenChanged = 'changed' }, index) => {
-            if (current[index]?.versi !== after?.versi) throw new SaveError(whenChanged)
+          const current = await Promise.all(undoable.map(({ record }) => read(record)))
+          const next = undoable.map(({ before, after, undo, whenChanged = 'changed' }, index) => {
+            const now = current[index] ?? null
+            if (typeof undo === 'function') return undo(now)
+            if (now?.versi !== after?.versi) throw new SaveError(whenChanged)
+            return before
           })
-          return changed.map(({ record, before }, index) => ({
+          return undoable.map(({ record, before }, index) => ({
             record,
-            data: write(transaction, record, before, current[index]?.versi ?? before?.versi),
+            data: write(transaction, record, current[index] ?? null, next[index] ?? null, before?.versi),
           }))
         })
         onWritten(restored)
@@ -133,14 +144,19 @@ export function createSaving({ db, onRefusal }: { db: Firestore; onRefusal: () =
   return { change, saveRecords, saveRecord }
 }
 
-type ReadRecord = (record: DocumentReference) => Promise<DocumentData | null>
+export type ReadRecord = (record: DocumentReference) => Promise<DocumentData | null>
 
 export interface RecordChange {
   record: DocumentReference
-  /** What the record will hold. Null removes it. */
+  /** What the record will hold. Null removes it, and exactly what was read leaves it alone. */
   next: DocumentData | null
   /** What Undur says when this record has changed since. The first one that has changed decides. */
   whenChanged?: SaveProblem
+  /**
+   * What Undur does, when it is not to put back what was there before: leave
+   * the record as it is, or turn what it holds by then into what it will hold.
+   */
+  undo?: 'keep' | ((current: DocumentData | null) => DocumentData | null)
 }
 
 export interface WrittenRecord {
@@ -159,12 +175,20 @@ function readOnce(transaction: Transaction): ReadRecord {
   }
 }
 
-function write(transaction: Transaction, record: DocumentReference, data: DocumentData | null, lastVersion: number) {
+function write(
+  transaction: Transaction,
+  record: DocumentReference,
+  current: DocumentData | null,
+  data: DocumentData | null,
+  /** For a record that Undur brings back. */
+  lastVersion: number = 0,
+) {
+  if (data === current) return current
   if (!data) {
     transaction.delete(record)
     return null
   }
-  const next = { ...data, versi: lastVersion + 1 }
+  const next = { ...data, versi: (current?.versi ?? lastVersion) + 1 }
   transaction.set(record, next)
   return next
 }

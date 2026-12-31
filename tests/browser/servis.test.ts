@@ -305,3 +305,26 @@ test('one change is saved at a time, and a failure is still told after leaving t
 
   await expect(alert(page, nothingSaved)).toBeVisible()
 })
+
+test('a Servis that was booked is not deleted, and the message suggests hiding it', async ({ page }) => {
+  const name = uniqueName('Bedak Sejuk')
+  await openServis(page)
+  await add(page, name)
+  await page.getByRole('link', { name: 'Tambah Temu Janji' }).tap()
+  await page.getByLabel('Masa', { exact: true }).fill('09:00')
+  await page.getByLabel('Nama', { exact: true }).fill(uniqueName('Aminah'))
+  await page.getByRole('button', { name }).tap()
+  await button(page, 'Simpan').tap()
+  await expect(page.getByRole('listitem').filter({ hasText: name })).toBeVisible()
+
+  await tab(page, 'Lagi').tap()
+  await page.getByRole('link', { name: 'Servis' }).tap()
+  await button(page, `Padam ${name}`).tap()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Padam' }).tap()
+
+  await expect(dialog.getByRole('alert')).toContainText('pernah digunakan dalam Temu Janji')
+  await expect(dialog.getByRole('alert')).toContainText('Sembunyikan')
+  await button(page, 'Kembali').tap()
+  await expect(row(page, name)).toBeVisible()
+})

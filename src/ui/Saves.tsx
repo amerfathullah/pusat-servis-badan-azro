@@ -4,6 +4,8 @@ import { SaveProblemMessage } from './SaveProblemMessage.tsx'
 
 const TOAST_MS = 8_000
 const UNDUR = 'undur'
+/** After these, the stored records are not what the screens last loaded. */
+const TELLS_OF_CHANGES: SaveProblem[] = ['unsure', 'changed', 'servis-gone', 'pelanggan-gone']
 
 /** Which part of the screen saved last, and how it went. */
 interface Attempt {
@@ -46,7 +48,7 @@ export function SavesProvider({ children }: { children: ReactNode }) {
     const problem = problemIn(result)
     running.current = false
     setAttempt({ owner, outcome: problem ?? 'saved' })
-    if (problem === null || problem === 'unsure' || problem === 'changed') setChanges((count) => count + 1)
+    if (problem === null || TELLS_OF_CHANGES.includes(problem)) setChanges((count) => count + 1)
     return result
   }
 

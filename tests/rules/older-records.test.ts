@@ -102,3 +102,91 @@ test.each(PELANGGAN)('a Pelanggan saved by $savedBy can be read and changed', as
   expect(app.data.pelanggan.list()).toEqual([changed])
   expect(await app.data.pelanggan.add({ ...reads, name: 'Budi (Contoh)' })).toMatchObject({ problem: null })
 })
+
+const TEMU_JANJI = [
+  {
+    savedBy: 'the first release with Temu Janji',
+    id: 'temu-janji-lama',
+    record: {
+      tarikh: '2026-12-15',
+      masa: '14:30',
+      bilangan: 7,
+      pelanggan: 'pelanggan-lama',
+      servis: [{ id: 'servis-lama', nama: 'Bedak Lama (Contoh)', harga: 3050, tempoh: 30 }],
+      pakejPenuh: null,
+      jumlah: 3000,
+      versi: 1,
+    },
+    reads: {
+      id: 'temu-janji-lama',
+      date: '2026-12-15',
+      time: '14:30',
+      bilangan: 7,
+      pelanggan: 'pelanggan-lama',
+      servis: [{ id: 'servis-lama', name: 'Bedak Lama (Contoh)', price: 3050, minutes: 30 }],
+      pakejPenuh: null,
+      jumlah: 3000,
+    },
+  },
+  {
+    savedBy: 'the first release with Temu Janji, with Pakej Penuh',
+    id: 'pakej-lama',
+    record: {
+      tarikh: '2026-12-31',
+      masa: '09:00',
+      bilangan: 7,
+      pelanggan: 'pelanggan-lama',
+      servis: [
+        { id: 'urutan-seluruh-badan', nama: 'Urutan Seluruh Badan', harga: 5000, tempoh: 60 },
+        { id: 'urutan-refleksologi', nama: 'Urutan Refleksologi', harga: 5000, tempoh: 60 },
+        { id: 'bekam', nama: 'Bekam', harga: 5000, tempoh: 60 },
+        { id: 'sauna', nama: 'Sauna', harga: 5000, tempoh: 60 },
+      ],
+      pakejPenuh: { id: 'pakej-penuh', nama: 'Pakej Penuh', harga: 15000, tempoh: 180 },
+      jumlah: 0,
+      versi: 1,
+    },
+    reads: {
+      id: 'pakej-lama',
+      date: '2026-12-31',
+      time: '09:00',
+      bilangan: 7,
+      pelanggan: 'pelanggan-lama',
+      servis: [
+        { id: 'urutan-seluruh-badan', name: 'Urutan Seluruh Badan', price: 5000, minutes: 60 },
+        { id: 'urutan-refleksologi', name: 'Urutan Refleksologi', price: 5000, minutes: 60 },
+        { id: 'bekam', name: 'Bekam', price: 5000, minutes: 60 },
+        { id: 'sauna', name: 'Sauna', price: 5000, minutes: 60 },
+      ],
+      pakejPenuh: { id: 'pakej-penuh', name: 'Pakej Penuh', price: 15000, minutes: 180 },
+      jumlah: 0,
+    },
+  },
+]
+
+/** The records that release kept beside a Temu Janji. */
+const BESIDE_TEMU_JANJI = {
+  'bilanganBulan/2026-12': { terakhir: 7, versi: 7 },
+  'kiraanPelanggan/pelanggan-lama': { temuJanji: 1, versi: 3 },
+  'servisDigunakan/servis-lama': { versi: 1 },
+  'servis/servis-lama': { nama: 'Bedak Lama (Contoh)', harga: 3050, tempoh: 30, tersembunyi: false, versi: 1 },
+  'pelanggan/pelanggan-lama': { ...PELANGGAN[0].record, telefon: null, versi: 1 },
+}
+
+test.each(TEMU_JANJI)('a Temu Janji saved by $savedBy can be read, and the next one follows it', async ({ id, record, reads }) => {
+  await adminDb.doc(`temuJanji/${id}`).set(record)
+  for (const [path, beside] of Object.entries(BESIDE_TEMU_JANJI)) await adminDb.doc(path).set(beside)
+
+  const app = await openAsPemilik({ clock: () => new Date('2026-12-15T04:00:00Z') })
+  expect(await app.data.temuJanji.load()).toBeNull()
+  expect(app.data.temuJanji.list()).toEqual([reads])
+
+  // The counter, the count and the mark are all read and changed by the next one and its Undur.
+  const { date, time, servis, pakejPenuh, jumlah, pelanggan } = reads
+  const added = await app.data.temuJanji.add({ date, time, servis, pakejPenuh, jumlah, pelanggan })
+  expect(app.data.temuJanji.list()).toMatchObject([{ bilangan: 7 }, { bilangan: 8 }])
+  if (added.problem !== null) throw new Error(`not saved: ${added.problem}`)
+  expect(await added.undo()).toBeNull()
+  expect(app.data.temuJanji.list()).toEqual([reads])
+  expect(await app.data.servis.remove('servis-lama')).toEqual({ problem: 'servis-used' })
+})

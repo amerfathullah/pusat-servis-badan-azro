@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { parseRinggit, showSen } from '../../src/money.ts'
+import { parseJumlah, parseRinggit, showSen } from '../../src/money.ts'
 
 test.each([
   ['50', 5000],
@@ -19,6 +19,11 @@ test.each(['', '0', '0.00', '-5', 'lima puluh', '50.555', '50.', '1e3', '50 60',
     expect(parseRinggit(typed)).toBeNull()
   },
 )
+
+test('a Jumlah can be zero, for a free session, but not negative or empty', () => {
+  expect(['0', '0.00', '80.5'].map(parseJumlah)).toEqual([0, 0, 8050])
+  expect(['', '-5', '50.555'].map(parseJumlah)).toEqual([null, null, null])
+})
 
 test.each([
   [5000, 'RM50.00'],

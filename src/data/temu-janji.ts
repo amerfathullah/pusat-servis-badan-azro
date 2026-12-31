@@ -5,7 +5,7 @@ import { createKnownRecords } from './known-records.ts'
 import { parsePelanggan, type Pelanggan, type PelangganDetails, type PelangganList, type SavePelangganResult } from './pelanggan.ts'
 import type { Priced } from './pricing.ts'
 import { askingAnew, loadProblemAfter, type LoadProblem } from './reading.ts'
-import type { Saving } from './saving.ts'
+import { SaveError, type Saving } from './saving.ts'
 import type { Servis, ServisRecords } from './servis.ts'
 
 /** A Servis as it was when it was booked. Later changes to the Servis list never reach it. */
@@ -86,13 +86,18 @@ export function createTemuJanjiList({ db, saving, pelanggan, servis, now, onRefu
       }
     },
 
-    async add(details: NewTemuJanji): Promise<SavePelangganResult> {
+    /** For one new Temu Janji, however many tries it takes to save. */
+    newId: () => doc(records).id,
+
+    /** With the same id, a second try after a lost answer cannot save it twice. */
+    async add(details: NewTemuJanji, id = doc(records).id): Promise<SavePelangganResult> {
       const question = known.ask()
-      const record = doc(records)
+      const record = doc(records, id)
       const counter = doc(counters, monthOf(details.date))
       const who = pelanggan.forTemuJanji(details.pelanggan)
       const result = await saving.saveRecords(
         async (read) => {
+          if (await read(record)) throw new SaveError('saved-before')
           const ids = details.servis.map(({ id }) => id)
           const [last, whoChanges, servisChanges] = await Promise.all([
             read(counter),

@@ -18,6 +18,8 @@ export type SaveProblem =
   | 'changed'
   /** Another Pelanggan has the phone number. */
   | 'taken'
+  /** This same Temu Janji was saved by an earlier try whose answer was lost. */
+  | 'saved-before'
   /** A Servis or the Pelanggan chosen for a Temu Janji no longer exists. */
   | 'servis-gone'
   | 'pelanggan-gone'

@@ -5,7 +5,15 @@ import { SaveProblemMessage } from './SaveProblemMessage.tsx'
 const TOAST_MS = 8_000
 const UNDUR = 'undur'
 /** After these, the stored records are not what the screens last loaded. */
-const TELLS_OF_CHANGES: SaveProblem[] = ['unsure', 'changed', 'servis-gone', 'pelanggan-gone']
+const TELLS_OF_CHANGES: SaveProblem[] = [
+  'unsure',
+  'changed',
+  'saved-before',
+  'servis-gone',
+  'pelanggan-gone',
+  'servis-used',
+  'pelanggan-used',
+]
 
 /** Which part of the screen saved last, and how it went. */
 interface Attempt {

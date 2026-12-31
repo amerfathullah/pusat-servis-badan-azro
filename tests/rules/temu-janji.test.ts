@@ -4,7 +4,7 @@ import type { Pelanggan, PelangganDetails } from '../../src/data/pelanggan.ts'
 import type { SaveProblem, Undo } from '../../src/data/saving.ts'
 import type { Servis } from '../../src/data/servis.ts'
 import { byDay, MOST_SERVIS, type NewTemuJanji } from '../../src/data/temu-janji.ts'
-import { adminDb, openApp, openAsPemilik, PEMILIK, seed, STRANGER } from './harness.ts'
+import { adminDb, openApp, openAsPemilik, PEMILIK, seed, setDeviceZone, STRANGER } from './harness.ts'
 
 type App = Awaited<ReturnType<typeof openAsPemilik>>
 
@@ -19,7 +19,7 @@ const AMINAH = { ...NOBODY, name: 'Aminah Contoh', phone: '+60123456789' }
 const BUDI = { ...NOBODY, name: 'Budi Contoh' }
 
 const BEKAM: Servis = { id: 'bekam', name: 'Bekam', price: 5000, minutes: 60, hidden: false, canDelete: false }
-const BOOKING: NewTemuJanji = {
+const DETAILS: NewTemuJanji = {
   date: '2026-12-15',
   time: '14:30',
   pelanggan: BUDI,
@@ -38,7 +38,7 @@ async function saved(change: Promise<{ problem: SaveProblem } | { problem: null;
 /** Adds a Temu Janji. The Servis list must exist, as it does once the form has been open. */
 async function book(app: App, details: Partial<NewTemuJanji> = {}) {
   await app.data.servis.load()
-  return saved(app.data.temuJanji.add({ ...BOOKING, ...details }))
+  return saved(app.data.temuJanji.add({ ...DETAILS, ...details }))
 }
 
 /** Every Temu Janji from today onwards in the database now. */
@@ -116,7 +116,7 @@ test('several copies of the app saving at the same moment all save', async () =>
   const copies = await Promise.all(Array.from({ length: 4 }, () => open()))
   await copies[0]!.data.servis.load()
 
-  const results = await Promise.all(copies.map(({ data }) => data.temuJanji.add(BOOKING)))
+  const results = await Promise.all(copies.map(({ data }) => data.temuJanji.add(DETAILS)))
 
   expect(results.map(({ problem }) => problem)).toEqual(Array(4).fill(null))
   expect((await listSeenBy(copies[0]!)).map(({ bilangan }) => bilangan)).toEqual([1, 2, 3, 4])
@@ -133,6 +133,18 @@ test('a device that was about to give out a number another device just took give
   await onPhone
 
   expect(await linesSeenBy(phone)).toEqual(['2026-12-15 10:00 #2', '2026-12-15 11:00 #1'])
+})
+
+test('trying again after a save whose answer was lost does not save twice', async () => {
+  const app = await open()
+  const id = app.data.temuJanji.newId()
+  await saved(app.data.temuJanji.add({ ...DETAILS, pelanggan: AMINAH }, id))
+
+  // The number is in use by now too, but by the Pelanggan of this same Temu Janji.
+  expect(await app.data.temuJanji.add({ ...DETAILS, pelanggan: AMINAH }, id)).toEqual({ problem: 'saved-before' })
+
+  expect(await linesSeenBy(app)).toEqual(['2026-12-15 14:30 #1'])
+  expect(await pelangganSeenBy(app)).toHaveLength(1)
 })
 
 test('Undur takes a Temu Janji away, and its Bilangan is not given again', async () => {
@@ -172,30 +184,24 @@ test('Undur refuses when the Temu Janji has changed since', async () => {
 })
 
 test('today and Bilangan follow midnight in Malaysia at the end of a month, with the device in another time zone', async () => {
-  const deviceZone = process.env.TZ
-  process.env.TZ = 'America/Los_Angeles'
-  try {
-    let now = new Date('2026-12-31T15:59:00Z')
-    const app = await openAsPemilik({ clock: () => now })
-    await book(app, { ...app.data.now() })
-    expect(await linesSeenBy(app)).toEqual(['2026-12-31 23:59 #1'])
-    const shown = () => {
-      const { today, upcoming } = byDay(app.data.temuJanji.list()!, app.data.now().date)
-      return [today, upcoming].map((list) => list.map(({ date, time, bilangan }) => `${date} ${time} #${bilangan}`))
-    }
-
-    await book(app, { date: '2027-01-01', time: '00:00' })
-    expect(shown()).toEqual([['2026-12-31 23:59 #1'], ['2027-01-01 00:00 #1']])
-
-    // Without loading again, as when the app stays open.
-    now = new Date('2026-12-31T16:00:00Z')
-    expect(shown()).toEqual([['2027-01-01 00:00 #1'], []])
-    await book(app, { ...app.data.now() })
-    expect(await linesSeenBy(app)).toEqual(['2027-01-01 00:00 #1', '2027-01-01 00:00 #2'])
-  } finally {
-    if (deviceZone === undefined) delete process.env.TZ
-    else process.env.TZ = deviceZone
+  setDeviceZone('America/Los_Angeles')
+  let now = new Date('2026-12-31T15:59:00Z')
+  const app = await openAsPemilik({ clock: () => now })
+  await book(app, { ...app.data.now() })
+  expect(await linesSeenBy(app)).toEqual(['2026-12-31 23:59 #1'])
+  const shown = () => {
+    const { today, upcoming } = byDay(app.data.temuJanji.list()!, app.data.now().date)
+    return [today, upcoming].map((list) => list.map(({ date, time, bilangan }) => `${date} ${time} #${bilangan}`))
   }
+
+  await book(app, { date: '2027-01-01', time: '00:00' })
+  expect(shown()).toEqual([['2026-12-31 23:59 #1'], ['2027-01-01 00:00 #1']])
+
+  // Without loading again, as when the app stays open.
+  now = new Date('2026-12-31T16:00:00Z')
+  expect(shown()).toEqual([['2027-01-01 00:00 #1'], []])
+  await book(app, { ...app.data.now() })
+  expect(await linesSeenBy(app)).toEqual(['2027-01-01 00:00 #1', '2027-01-01 00:00 #2'])
 })
 
 test.each([
@@ -215,7 +221,7 @@ test('a number that is already in use saves nothing and says who has it, who can
   const app = await open()
   const { id } = await addPelanggan(app, AMINAH)
 
-  const result = await app.data.temuJanji.add({ ...BOOKING, pelanggan: { ...BUDI, phone: AMINAH.phone } })
+  const result = await app.data.temuJanji.add({ ...DETAILS, pelanggan: { ...BUDI, phone: AMINAH.phone } })
 
   expect(result).toEqual({ problem: 'taken', holder: { id, ...AMINAH } })
   expect(await listSeenBy(app)).toEqual([])
@@ -228,7 +234,7 @@ test('a number that is already in use saves nothing and says who has it, who can
 test('a refused save leaves neither the Temu Janji nor the new Pelanggan behind', async () => {
   const app = await open()
 
-  expect(await app.data.temuJanji.add({ ...BOOKING, pelanggan: AMINAH, jumlah: -1 })).toEqual({ problem: 'failed' })
+  expect(await app.data.temuJanji.add({ ...DETAILS, pelanggan: AMINAH, jumlah: -1 })).toEqual({ problem: 'failed' })
 
   expect(await listSeenBy(app)).toEqual([])
   expect(await pelangganSeenBy(app)).toEqual([])
@@ -239,16 +245,16 @@ test('without internet neither is saved, then or later, and trying again works',
   const app = await open()
   await app.data.servis.load()
   await app.connection.cut()
-  const booking = { ...BOOKING, pelanggan: AMINAH }
+  const details = { ...DETAILS, pelanggan: AMINAH }
 
-  expect(await app.data.temuJanji.add(booking)).toEqual({ problem: 'offline' })
+  expect(await app.data.temuJanji.add(details)).toEqual({ problem: 'offline' })
   expect(await app.data.temuJanji.load()).toBe('offline')
   expect(app.data.temuJanji.list()).toBeNull()
 
   await app.connection.restore()
   await vi.waitFor(async () => expect(await listSeenBy(app)).toEqual([]), 10_000)
   expect(await pelangganSeenBy(app)).toEqual([])
-  await book(app, booking)
+  await book(app, details)
   expect(await linesSeenBy(app)).toEqual(['2026-12-15 14:30 #1'])
 })
 
@@ -296,23 +302,23 @@ test('Undur of an added Pelanggan refuses once a Temu Janji uses them, but not a
   const phone = await open()
   const tablet = await open()
   const { id, undo } = await addPelanggan(phone, AMINAH)
-  const undoBooking = await book(tablet, { pelanggan: id })
+  const undoTemuJanji = await book(tablet, { pelanggan: id })
 
   expect(await undo()).toBe('pelanggan-used')
   expect(await pelangganSeenBy(phone)).toHaveLength(1)
 
-  expect(await undoBooking()).toBeNull()
+  expect(await undoTemuJanji()).toBeNull()
   expect(await undo()).toBeNull()
   expect(await pelangganSeenBy(phone)).toEqual([])
 })
 
-test('booking a Pelanggan who is taken away at the same moment saves nothing and says so', async () => {
+test('a Temu Janji for a Pelanggan who is taken away at the same moment saves nothing and says so', async () => {
   const phone = await open()
   const tablet = await open()
   await phone.data.servis.load()
   const { id, undo } = await addPelanggan(tablet, AMINAH)
   const release = phone.connection.holdAnswers()
-  const onPhone = phone.data.temuJanji.add({ ...BOOKING, pelanggan: id })
+  const onPhone = phone.data.temuJanji.add({ ...DETAILS, pelanggan: id })
   await phone.connection.answerHeld()
   expect(await undo()).toBeNull()
   release()
@@ -340,15 +346,15 @@ async function servisNames(app: App) {
 test('a used Servis cannot be deleted, by Padam or by Undur, even once the Temu Janji is undone', async () => {
   const app = await open()
   const { servis, undo } = await addServis(app)
-  const undoBooking = await book(app, { servis: [BEKAM, servis] })
+  const undoTemuJanji = await book(app, { servis: [BEKAM, servis] })
 
   expect(await app.data.servis.remove(servis.id)).toEqual({ problem: 'servis-used' })
   expect(await undo()).toBe('servis-used')
-  expect(await undoBooking()).toBeNull()
+  expect(await undoTemuJanji()).toBeNull()
   expect(await app.data.servis.remove(servis.id)).toEqual({ problem: 'servis-used' })
 
   expect(await servisNames(app)).toContain('Bedak Sejuk')
-  // Hiding it is what the message suggests, and booking it again works.
+  // Hiding it is what the message suggests, and it can still be used again.
   await saved(app.data.servis.hide(servis.id))
   await book(app, { servis: [servis] })
 })
@@ -367,12 +373,12 @@ test('a Servis booked on one device while another deletes it is kept', async () 
   expect(await servisNames(phone)).toContain('Bedak Sejuk')
 })
 
-test('booking a Servis that another device deletes at the same moment saves nothing and says so', async () => {
+test('a Temu Janji for a Servis that another device deletes at the same moment saves nothing and says so', async () => {
   const phone = await open()
   const tablet = await open()
   const { servis } = await addServis(tablet)
   const release = phone.connection.holdAnswers()
-  const onPhone = phone.data.temuJanji.add({ ...BOOKING, servis: [BEKAM, servis] })
+  const onPhone = phone.data.temuJanji.add({ ...DETAILS, servis: [BEKAM, servis] })
   await phone.connection.answerHeld()
   await saved(tablet.data.servis.remove(servis.id))
   release()
@@ -414,9 +420,7 @@ test('earlier days are not read from the database, and an earlier Temu Janji can
 
   await book(app, { date: '2026-11-30' })
   expect(byDay(app.data.temuJanji.list()!, app.data.now().date)).toMatchObject({ today: [{ bilangan: 2 }], upcoming: [] })
-  expect((await getDocs(collection(app.db, 'temuJanji'))).docs.map((record) => record.data())).toContainEqual(
-    expect.objectContaining({ tarikh: '2026-11-30', bilangan: 1 }),
-  )
+  expect(app.data.temuJanji.list()).toMatchObject([{ date: '2026-11-30', bilangan: 1 }, { bilangan: 2 }])
 })
 
 test('a new Temu Janji and its Undur show straight away, with who it is for', async () => {
@@ -478,7 +482,7 @@ const PERSON = { nama: 'Aminah', telefon: null, alamat: null, catatan: null, tin
 function saveAll(
   app: Awaited<ReturnType<typeof openApp>>,
   record: DocumentData,
-  { counter = { terakhir: 1, versi: 1 }, count = { temuJanji: 1, versi: 1 }, month = '2026-12' }: {
+  { counter = { terakhir: 1, versi: 1 }, count = { temuJanji: 1, versi: 1 }, month = /^\d{4}-\d\d/.exec(record.tarikh)?.[0] ?? '2026-12' }: {
     counter?: DocumentData | null
     count?: DocumentData | null
     month?: string
@@ -506,7 +510,7 @@ async function expectClosed(app: Awaited<ReturnType<typeof openApp>>) {
   const removal = writeBatch(db).delete(doc(db, 'temuJanji/ada')).delete(doc(db, 'kiraanPelanggan/budi'))
   await expect(removal.commit()).rejects.toMatchObject(REFUSED)
   expect(await app.data.temuJanji.load()).toBe('failed')
-  expect(await app.data.temuJanji.add(BOOKING)).toEqual({ problem: 'failed' })
+  expect(await app.data.temuJanji.add(DETAILS)).toEqual({ problem: 'failed' })
 }
 
 test('every Temu Janji is closed when signed out and to an account that is not allowed', async () => {
@@ -534,7 +538,7 @@ test('a refused save tells the open app that access was lost', async () => {
   const app = await open()
   await seed([])
 
-  expect(await app.data.temuJanji.add(BOOKING)).toEqual({ problem: 'failed' })
+  expect(await app.data.temuJanji.add(DETAILS)).toEqual({ problem: 'failed' })
 
   expect(app.data.access()).toEqual({ status: 'refused', email: PEMILIK, lost: true })
 })
@@ -545,6 +549,8 @@ test.each([
   ...(Object.keys(RECORD) as (keyof typeof RECORD)[]).map((field) => [`no ${field}`, without(field)] as const),
   ['a date written another way', { ...RECORD, tarikh: '15/12/2026' }],
   ['a date that does not exist', { ...RECORD, tarikh: '2026-12-32' }],
+  ['31 February', { ...RECORD, tarikh: '2026-02-31' }],
+  ['31 April', { ...RECORD, tarikh: '2026-04-31' }],
   ['a time written another way', { ...RECORD, masa: '2:30 petang' }],
   ['a time that does not exist', { ...RECORD, masa: '24:00' }],
   ['a Pelanggan who does not exist', { ...RECORD, pelanggan: 'tiada' }],

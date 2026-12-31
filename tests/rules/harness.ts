@@ -38,6 +38,16 @@ afterEach(async () => {
   for (const cleanUp of cleanUps.splice(0).reverse()) await cleanUp()
 })
 
+/** Sets the device's time zone, until the end of the test. */
+export function setDeviceZone(zone: string) {
+  const before = process.env.TZ
+  process.env.TZ = zone
+  cleanUps.push(async () => {
+    if (before === undefined) delete process.env.TZ
+    else process.env.TZ = before
+  })
+}
+
 /** An installed copy with the Pemilik signed in. */
 export async function openAsPemilik(options: { clock?: Clock } = {}) {
   const app = await openApp(options)

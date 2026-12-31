@@ -36,3 +36,14 @@ function Labelled(props: FieldProps & { children: (field: { id: string; 'aria-in
     </div>
   )
 }
+
+export const tooLong = (what: string, longest: number) => `${what} terlalu panjang. Hadnya ${longest} aksara.`
+
+export const UNUSABLE_PHONE =
+  'Nombor telefon ini tidak boleh digunakan. Taip seperti 012-345 6789, atau mulakan dengan + untuk nombor luar negara.'
+
+/** Takes the Pemilik to the first control whose name is in `wrong`. */
+export function focusFirstWrong(form: HTMLFormElement, wrong: object) {
+  const first = [...form.elements].find((element) => (element.getAttribute('name') ?? '') in wrong)
+  if (first instanceof HTMLElement) first.focus()
+}

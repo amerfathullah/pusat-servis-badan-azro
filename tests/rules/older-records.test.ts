@@ -170,7 +170,15 @@ const BESIDE_TEMU_JANJI = {
   'kiraanPelanggan/pelanggan-lama': { temuJanji: 1, versi: 3 },
   'servisDigunakan/servis-lama': { versi: 1 },
   'servis/servis-lama': { nama: 'Bedak Lama (Contoh)', harga: 3050, tempoh: 30, tersembunyi: false, versi: 1 },
-  'pelanggan/pelanggan-lama': { ...PELANGGAN[0].record, telefon: null, versi: 1 },
+  'pelanggan/pelanggan-lama': {
+    nama: 'Aminah Lama (Contoh)',
+    telefon: null,
+    alamat: null,
+    catatan: null,
+    tinjauan: null,
+    kaliSebelum: 0,
+    versi: 1,
+  },
 }
 
 test.each(TEMU_JANJI)('a Temu Janji saved by $savedBy can be read, and the next one follows it', async ({ id, record, reads }) => {

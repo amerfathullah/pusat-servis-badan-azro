@@ -55,6 +55,7 @@ interface PelangganPart {
   id: string
   plan: (read: ReadRecord) => Promise<RecordChange[]>
   onWritten: (written: WrittenRecord[]) => void
+  /** Turns the outcome of the save into what the screen needs, and reads the record again where it may have changed. */
   finish: (result: SaveResult) => SavePelangganResult
 }
 
@@ -192,8 +193,8 @@ export function createPelangganList({ db, saving, onRefusal }: { db: Firestore; 
     }
   }
 
-  /** Books a Pelanggan who is already in the list. */
-  function booking(id: string): PelangganPart {
+  /** Counts one more Temu Janji for a Pelanggan who is already in the list. */
+  function reusing(id: string): PelangganPart {
     const question = known.ask()
     let found: DocumentData | null = null
     return {
@@ -244,7 +245,7 @@ export function createPelangganList({ db, saving, onRefusal }: { db: Firestore; 
     edit: (id: string, details: PelangganDetails) => save(writing(doc(records, id), details, false)),
     /** The part of saving a new Temu Janji that concerns its Pelanggan: someone in the list by id, or someone new. */
     forTemuJanji: (who: string | PelangganDetails) =>
-      typeof who === 'string' ? booking(who) : adding(who, 1),
+      typeof who === 'string' ? reusing(who) : adding(who, 1),
     /** For when another person may use this device next. */
     forget() {
       readingAll = null

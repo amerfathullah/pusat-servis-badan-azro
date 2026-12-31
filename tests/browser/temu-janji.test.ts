@@ -161,6 +161,10 @@ test('a number already in use names its Pelanggan and offers to use them, keepin
   await button(page, 'Simpan').tap()
 
   await expect(alert(page, name)).toContainText('Tiada apa-apa disimpan.')
+  await fill(page, { phone: phone.slice(0, 9) })
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await fill(page, { phone })
+  await button(page, 'Simpan').tap()
   await button(page, `Gunakan ${name}`).tap()
   await expect(alert(page, name)).toHaveCount(0)
   await expect(field(page, 'Masa')).toHaveValue('11:00')
@@ -259,7 +263,7 @@ test('saving without internet says nothing was saved, keeps what was typed, and 
   await expect(entry(page, name)).toHaveCount(1)
 })
 
-test('a save whose answer is lost is not reported as unsaved, and Hari Ini shows it', async ({ page }) => {
+test('a save whose answer is lost is not reported as unsaved, and trying again does not save twice', async ({ page }) => {
   const name = uniqueName('Aminah')
   await openForm(page)
   await fill(page, { time: '16:00', name })
@@ -275,6 +279,9 @@ test('a save whose answer is lost is not reported as unsaved, and Hari Ini shows
 
   await expect(alert(page, mayBeSaved)).toBeVisible()
   await expect(field(page, 'Nama')).toHaveValue(name)
+  await page.unroute('**/documents:commit*')
+  await button(page, 'Simpan').tap()
+  await expect(alert(page, 'sudah disimpan pada percubaan sebelum ini')).toBeVisible()
   await tab(page, 'Hari Ini').tap()
   await expect(entry(page, name)).toHaveCount(1)
 })

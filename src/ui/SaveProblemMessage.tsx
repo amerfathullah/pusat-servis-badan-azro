@@ -7,6 +7,8 @@ const MESSAGES: Record<SaveProblem, string> = {
   missing: 'Rekod ini telah dipadam, mungkin pada peranti lain. Tiada apa-apa disimpan.',
   changed: 'Rekod ini telah berubah sejak itu, mungkin pada peranti lain. Perubahan yang lebih baharu dikekalkan.',
   taken: 'Nombor telefon itu kini digunakan oleh Pelanggan lain. Tiada apa-apa disimpan.',
+  'saved-before':
+    'Temu Janji ini sudah disimpan pada percubaan sebelum ini, jadi ia tidak disimpan sekali lagi. Lihat di Hari Ini jika tarikhnya hari ini atau akan datang.',
   'servis-gone':
     'Servis yang dipilih telah dipadam, mungkin pada peranti lain. Tiada apa-apa disimpan. Semak Servis dan Jumlah, kemudian simpan semula.',
   'pelanggan-gone':

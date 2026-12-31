@@ -12,7 +12,8 @@ import {
   type Tinjauan,
 } from '../data/pelanggan.ts'
 import { showPhone } from '../phone.ts'
-import { Field, LongField } from './Field.tsx'
+import { Field, focusFirstWrong, LongField, tooLong, UNUSABLE_PHONE } from './Field.tsx'
+import { NumberTaken } from './NumberTaken.tsx'
 import { SaveProblemMessage } from './SaveProblemMessage.tsx'
 import { useSave } from './Saves.tsx'
 
@@ -46,8 +47,7 @@ export function PelangganForm(props: {
     })
     setWrong(wrong)
     if (!details) {
-      const first = [...form.elements].find((element) => (element.getAttribute('name') ?? '') in wrong)
-      if (first instanceof HTMLElement) first.focus()
+      focusFirstWrong(form, wrong)
       return
     }
 
@@ -76,10 +76,7 @@ export function PelangganForm(props: {
         name="phone"
         type="tel"
         defaultValue={initial?.phone ? showPhone(initial.phone) : ''}
-        error={
-          wrong.phone &&
-          'Nombor telefon ini tidak boleh digunakan. Taip seperti 012-345 6789, atau mulakan dengan + untuk nombor luar negara.'
-        }
+        error={wrong.phone && UNUSABLE_PHONE}
       />
       <LongField
         label="Alamat"
@@ -102,16 +99,11 @@ export function PelangganForm(props: {
         error={wrong.earlierVisits && `Taip nombor bulat antara 0 hingga ${MOST_EARLIER_VISITS}.`}
       />
       {problem === 'taken' && holder ? (
-        <div className="taken">
-          <p className="attention" role="alert">
-            {holder.name
-              ? `Nombor telefon ini sudah digunakan oleh ${holder.name}. Tiada apa-apa disimpan.`
-              : `Nombor telefon ${titleOf(holder)} sudah ada pada Pelanggan lain yang belum bernama. Tiada apa-apa disimpan.`}
-          </p>
+        <NumberTaken holder={holder}>
           <button type="button" className="button-outline" onClick={() => navigate(`/pelanggan/${holder.id}`)}>
             Buka {titleOf(holder)}
           </button>
-        </div>
+        </NumberTaken>
       ) : (
         <SaveProblemMessage problem={problem} />
       )}
@@ -126,8 +118,6 @@ export function PelangganForm(props: {
     </form>
   )
 }
-
-const tooLong = (what: string, longest: number) => `${what} terlalu panjang. Hadnya ${longest} aksara.`
 
 /** One tap chooses, and a second tap on the same choice clears it. */
 function TinjauanChoices({ chosen, onChoose }: { chosen: Tinjauan | null; onChoose: (next: Tinjauan | null) => void }) {

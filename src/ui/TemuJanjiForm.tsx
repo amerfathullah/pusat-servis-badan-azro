@@ -1,26 +1,26 @@
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import type { DataLayer } from '../data/data-layer.ts'
 import { LONGEST, suggestPelanggan, titleOf, type Pelanggan } from '../data/pelanggan.ts'
 import { NOTHING_CHOSEN, offeredIn, priceOf, takePakejPenuh, toggleServis, type Priced } from '../data/pricing.ts'
-import type { LoadProblem } from '../data/reading.ts'
 import type { Servis } from '../data/servis.ts'
 import { MOST_SERVIS, parseTemuJanji } from '../data/temu-janji.ts'
 import { isDate, partsOf, showDate } from '../dates.ts'
 import { showSen, toRinggit } from '../money.ts'
 import { showPhone } from '../phone.ts'
-import { Field } from './Field.tsx'
+import { Field, focusFirstWrong, tooLong, UNUSABLE_PHONE } from './Field.tsx'
 import { LoadProblemMessage } from './LoadProblemMessage.tsx'
+import { NumberTaken } from './NumberTaken.tsx'
 import { SaveProblemMessage } from './SaveProblemMessage.tsx'
 import { useSave } from './Saves.tsx'
-import { useOnReturn } from './useOnReturn.ts'
+import { usePelangganList } from './usePelangganList.ts'
 import { useServisList } from './useServisList.ts'
 
 type Wrong = ReturnType<typeof parseTemuJanji>['wrong']
 
 const NOTHING_PRICED: Priced = { servis: [], pakejPenuh: null, offer: null, price: 0, minutes: 0 }
 
-/** Where the Pemilik records a booking, or a walk-in on the spot. */
+/** Where the Pemilik records a Temu Janji, also for a walk-in on the spot. */
 export function TemuJanjiForm({ data }: { data: DataLayer }) {
   const { list, problem: servisProblem, reload } = useServisList(data)
   const people = usePelangganList(data)
@@ -29,6 +29,7 @@ export function TemuJanjiForm({ data }: { data: DataLayer }) {
   const { state } = useLocation()
   const isOpen = useIsOpen()
 
+  const [id] = useState(data.temuJanji.newId)
   const [date, setDate] = useState(() => data.now().date)
   const [time, setTime] = useState('')
   const [name, setName] = useState('')
@@ -40,6 +41,7 @@ export function TemuJanjiForm({ data }: { data: DataLayer }) {
   const [wrong, setWrong] = useState<Wrong>({})
   /** Who has the number, after a save was refused for it. */
   const [holder, setHolder] = useState<Pelanggan | null>(null)
+  const [phoneSettled, setPhoneSettled] = useState(false)
   const chosen = list ? priceOf(choice, list) : NOTHING_PRICED
 
   useEffect(() => {
@@ -55,7 +57,7 @@ export function TemuJanjiForm({ data }: { data: DataLayer }) {
 
   function choosePelanggan(next: Pelanggan | null) {
     setPelanggan(next)
-    setHolder(null)
+    setPhoneSettled(true)
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -63,14 +65,14 @@ export function TemuJanjiForm({ data }: { data: DataLayer }) {
     const { details, wrong } = parseTemuJanji({ date, time, pelanggan, name, phone, chosen, jumlah })
     setWrong(wrong)
     if (!details) {
-      const first = [...event.currentTarget.elements].find((element) => (element.getAttribute('name') ?? '') in wrong)
-      if (first instanceof HTMLElement) first.focus()
+      focusFirstWrong(event.currentTarget, wrong)
       return
     }
 
     async function add() {
-      const result = await data.temuJanji.add(details!)
+      const result = await data.temuJanji.add(details!, id)
       setHolder('holder' in result ? result.holder : null)
+      setPhoneSettled(false)
       return result
     }
     const who = titleOf(typeof details.pelanggan === 'string' ? pelanggan! : details.pelanggan)
@@ -137,7 +139,7 @@ export function TemuJanjiForm({ data }: { data: DataLayer }) {
               onChange={(event) => setName(event.target.value)}
               error={
                 (wrong.name === 'missing' && 'Pilih Pelanggan daripada senarai, atau taip nama atau nombor telefon.') ||
-                (wrong.name === 'unusable' && `Nama terlalu panjang. Hadnya ${LONGEST.name} aksara.`)
+                (wrong.name === 'unusable' && tooLong('Nama', LONGEST.name))
               }
             />
             <Field
@@ -145,11 +147,11 @@ export function TemuJanjiForm({ data }: { data: DataLayer }) {
               name="phone"
               type="tel"
               value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-              error={
-                wrong.phone &&
-                'Nombor telefon ini tidak boleh digunakan. Taip seperti 012-345 6789, atau mulakan dengan + untuk nombor luar negara.'
-              }
+              onChange={(event) => {
+                setPhone(event.target.value)
+                setPhoneSettled(true)
+              }}
+              error={wrong.phone && UNUSABLE_PHONE}
             />
             <Suggestions found={suggestPelanggan(people.list ?? [], name, phone)} onChoose={choosePelanggan} />
           </>
@@ -200,20 +202,15 @@ export function TemuJanjiForm({ data }: { data: DataLayer }) {
           </div>
         )}
 
-        {holder ? (
-          <div className="taken">
-            <p className="attention" role="alert">
-              {holder.name
-                ? `Nombor telefon ini sudah digunakan oleh ${holder.name}. Tiada apa-apa disimpan.`
-                : `Nombor telefon ${titleOf(holder)} sudah ada pada Pelanggan yang belum bernama. Tiada apa-apa disimpan.`}
-            </p>
+        {/* A number that was corrected, or whose Pelanggan was chosen, is no longer a problem. */}
+        {problem === 'taken' && phoneSettled ? null : problem === 'taken' && holder ? (
+          <NumberTaken holder={holder}>
             <button type="button" className="button-outline" onClick={() => choosePelanggan(holder)}>
               Gunakan {titleOf(holder)}
             </button>
-          </div>
+          </NumberTaken>
         ) : (
-          // Once the holder of the number is chosen, that problem is settled.
-          !(problem === 'taken' && pelanggan) && <SaveProblemMessage problem={problem} />
+          <SaveProblemMessage problem={problem} />
         )}
         <button type="submit" className="button-primary" disabled={busy || !list}>
           {saving ? 'Menyimpan…' : 'Simpan'}
@@ -294,27 +291,18 @@ function PakejPenuh({ chosen: { offer, pakejPenuh }, onTake }: { chosen: Priced;
           <p>
             {offer.name}: {priceAndTime(offer)}
           </p>
-          <button type="button" className="button-primary" onClick={onTake}>
+          <button type="button" className="button-outline" onClick={onTake}>
             Guna {offer.name}
           </button>
         </div>
       )}
       {pakejPenuh && (
-        <p className="settled">
-          ✓ {pakejPenuh.name} digunakan: {priceAndTime(pakejPenuh)}
+        <p>
+          <span aria-hidden="true">✓</span> {pakejPenuh.name} digunakan: {priceAndTime(pakejPenuh)}
         </p>
       )}
     </div>
   )
-}
-
-function usePelangganList(data: DataLayer) {
-  const list = useSyncExternalStore(data.pelanggan.subscribe, data.pelanggan.list)
-  const [problem, setProblem] = useState<LoadProblem | null>(null)
-  const load = useCallback(() => void data.pelanggan.load().then(setProblem), [data])
-  useEffect(load, [load])
-  useOnReturn(load)
-  return { list, problem, load }
 }
 
 /** Whether this screen is still the one shown, for work that ends after a wait. */

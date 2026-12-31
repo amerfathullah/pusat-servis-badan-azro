@@ -16,6 +16,8 @@ export type SaveProblem =
   | 'missing'
   /** Undur only: the record has changed since. */
   | 'changed'
+  /** Another Pelanggan has the phone number. */
+  | 'taken'
   /** Anything else. Nothing was saved. */
   | 'failed'
 
@@ -76,32 +78,45 @@ export function createSaving({ db, onRefusal }: { db: Firestore; onRefusal: () =
   }
 
   /**
-   * Changes one record, or removes it when `next` returns null, and offers Undur.
+   * Changes several records together, and offers one Undur for all of them.
    * The database keeps a version with each record, so Undur can tell whether
-   * anything has changed since, whatever kind of record it is.
+   * anything has changed since, whatever kind of record it is. `onWritten` hears
+   * what each record holds now, after the change and again after its Undur.
    */
-  async function saveRecord(
-    record: DocumentReference,
-    next: (current: DocumentData | null) => DocumentData | null,
+  async function saveRecords(
+    plan: (read: ReadRecord) => Promise<RecordChange[]>,
+    onWritten: (written: WrittenRecord[]) => void = () => {},
   ): Promise<SaveResult> {
-    let before: DocumentData | null
-    let after: DocumentData | null
+    let changed: (RecordChange & { before: DocumentData | null; after: DocumentData | null })[]
     try {
-      ;[before, after] = await change(async (transaction) => {
-        const current = await readRecord(transaction, record)
-        return [current, write(transaction, record, next(current), current?.versi ?? 0)]
+      changed = await change(async (transaction) => {
+        const read = readOnce(transaction)
+        const changes = await plan(read)
+        const before = await Promise.all(changes.map(({ record }) => read(record)))
+        return changes.map((change, index) => {
+          const current = before[index] ?? null
+          return { ...change, before: current, after: write(transaction, change.record, change.next, current?.versi ?? 0) }
+        })
       })
     } catch (error) {
       return { problem: problemOf(error) }
     }
+    onWritten(changed.map(({ record, after }) => ({ record, data: after })))
 
     async function undo() {
       try {
-        await change(async (transaction) => {
-          const current = await readRecord(transaction, record)
-          if (current?.versi !== after?.versi) throw new SaveError('changed')
-          write(transaction, record, before, current?.versi ?? before?.versi)
+        const restored = await change(async (transaction) => {
+          const read = readOnce(transaction)
+          const current = await Promise.all(changed.map(({ record }) => read(record)))
+          changed.forEach(({ after, whenChanged = 'changed' }, index) => {
+            if (current[index]?.versi !== after?.versi) throw new SaveError(whenChanged)
+          })
+          return changed.map(({ record, before }, index) => ({
+            record,
+            data: write(transaction, record, before, current[index]?.versi ?? before?.versi),
+          }))
         })
+        onWritten(restored)
         return null
       } catch (error) {
         return problemOf(error)
@@ -110,11 +125,38 @@ export function createSaving({ db, onRefusal }: { db: Firestore; onRefusal: () =
     return { problem: null, undo }
   }
 
-  return { change, saveRecord }
+  /** Changes one record, or removes it when `next` returns null, and offers Undur. */
+  function saveRecord(record: DocumentReference, next: (current: DocumentData | null) => DocumentData | null) {
+    return saveRecords(async (read) => [{ record, next: next(await read(record)) }])
+  }
+
+  return { change, saveRecords, saveRecord }
 }
 
-async function readRecord(transaction: Transaction, record: DocumentReference): Promise<DocumentData | null> {
-  return (await transaction.get(record)).data() ?? null
+type ReadRecord = (record: DocumentReference) => Promise<DocumentData | null>
+
+export interface RecordChange {
+  record: DocumentReference
+  /** What the record will hold. Null removes it. */
+  next: DocumentData | null
+  /** What Undur says when this record has changed since. The first one that has changed decides. */
+  whenChanged?: SaveProblem
+}
+
+export interface WrittenRecord {
+  record: DocumentReference
+  /** Null once removed. */
+  data: DocumentData | null
+}
+
+/** Reads each record at most once, however often it is asked for. */
+function readOnce(transaction: Transaction): ReadRecord {
+  const found = new Map<string, Promise<DocumentData | null>>()
+  return (record) => {
+    const reading = found.get(record.path) ?? transaction.get(record).then((snapshot) => snapshot.data() ?? null)
+    found.set(record.path, reading)
+    return reading
+  }
 }
 
 function write(transaction: Transaction, record: DocumentReference, data: DocumentData | null, lastVersion: number) {

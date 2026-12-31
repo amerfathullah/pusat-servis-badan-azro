@@ -1,7 +1,7 @@
 import { collection, doc, getDocsFromServer, type DocumentData, type DocumentSnapshot, type Firestore } from 'firebase/firestore'
 import { parseRinggit } from '../money.ts'
-import { askingAnew } from './reading.ts'
-import { isOffline, isRefusal, SaveError, type SaveResult, type Saving } from './saving.ts'
+import { askingAnew, loadProblemAfter, type LoadProblem } from './reading.ts'
+import { SaveError, type SaveResult, type Saving } from './saving.ts'
 
 export interface Servis {
   /** Never changes, even when the name does. */
@@ -30,8 +30,6 @@ export interface ServisList {
     hidden: string[]
   }
 }
-
-export type LoadProblem = 'offline' | 'failed'
 
 export const PAKEJ_PENUH = 'pakej-penuh'
 
@@ -79,9 +77,7 @@ export function createServisList({ db, saving, onRefusal }: { db: Firestore; sav
         const servis = found.docs.map(readServis).sort(inListOrder)
         return { problem: null, servis, pakejPenuh: pakejPenuhIn(servis) }
       } catch (error) {
-        if (isRefusal(error)) await onRefusal()
-        const offline = error instanceof SaveError ? error.problem !== 'failed' : isOffline(error)
-        return { problem: offline ? 'offline' : 'failed' }
+        return { problem: await loadProblemAfter(error, onRefusal) }
       }
     },
 

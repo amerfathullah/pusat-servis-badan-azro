@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { DataLayer } from '../data/data-layer.ts'
+import type { LoadProblem } from '../data/reading.ts'
 import {
   MAX_MINUTES,
   MAX_NAME,
   PAKEJ_PENUH,
   parseServis,
-  type LoadProblem,
   type Servis,
   type ServisDetails,
   type ServisList,
@@ -14,14 +14,10 @@ import {
 import { showSen, toRinggit } from '../money.ts'
 import { ConfirmDialog } from './ConfirmDialog.tsx'
 import { Field } from './Field.tsx'
+import { LoadProblemMessage } from './LoadProblemMessage.tsx'
 import { SaveProblemMessage } from './SaveProblemMessage.tsx'
 import { useChanges, useSave } from './Saves.tsx'
 import { useOnReturn } from './useOnReturn.ts'
-
-const LOAD_PROBLEMS: Record<LoadProblem, string> = {
-  offline: 'Tiada sambungan internet, jadi senarai terkini tidak dapat dimuatkan.',
-  failed: 'Senarai terkini tidak dapat dimuatkan. Tunggu sebentar, kemudian cuba lagi.',
-}
 
 const names = new Intl.ListFormat('ms', { type: 'conjunction' })
 
@@ -53,16 +49,7 @@ export function ServisScreen({ data }: { data: DataLayer }) {
         <span aria-hidden="true">‹</span> Kembali ke Lagi
       </Link>
       <h1>Servis</h1>
-      {problem && (
-        <div className="load-problem">
-          <p className="attention" role="alert">
-            {LOAD_PROBLEMS[problem]}
-          </p>
-          <button type="button" className="button-outline" onClick={reload}>
-            Cuba Lagi
-          </button>
-        </div>
-      )}
+      <LoadProblemMessage problem={problem} onRetry={reload} />
       {!list && !problem && <p role="status">Memuatkan…</p>}
       {list && (
         <>

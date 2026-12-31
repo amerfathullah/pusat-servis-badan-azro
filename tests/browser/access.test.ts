@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { allow, disallow, openSignedIn, PEMILIK, signIn, tab } from './azro.ts'
+import { allow, disallow, openSignedIn, openSignedOut, PEMILIK, signIn, tab } from './azro.ts'
 
 test('Lagi shows the business name from the database', async ({ page }) => {
   await openSignedIn(page, PEMILIK)
@@ -20,7 +20,7 @@ test('the Pemilik stays signed in until Log Keluar', async ({ page }) => {
 })
 
 test('an account that is not allowed sees a message, no data and a way out', async ({ page }) => {
-  await page.goto('/lagi')
+  await openSignedOut(page, '/lagi')
   await signIn(page, 'orang.lain@example.com')
 
   await expect(page.getByRole('heading', { name: 'Akaun ini tidak dibenarkan' })).toBeVisible()

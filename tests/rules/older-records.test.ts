@@ -30,3 +30,26 @@ test.each(SETTINGS)('settings saved by $savedBy can be read and changed', async 
     settings: { ...reads, businessName: 'Pusat Servis Baharu (Contoh)' },
   })
 })
+
+const SERVIS = [
+  {
+    savedBy: 'the first release with a Servis list',
+    id: 'bekam',
+    record: { nama: 'Bekam Lama (Contoh)', harga: 4550, tempoh: 45, tersembunyi: true, versi: 7 },
+    reads: { id: 'bekam', name: 'Bekam Lama (Contoh)', price: 4550, minutes: 45, hidden: true, canDelete: false },
+  },
+]
+
+test.each(SERVIS)('a Servis saved by $savedBy can be read and changed', async ({ id, record, reads }) => {
+  await adminDb.doc(`servis/${id}`).set(record)
+
+  const app = await openAsPemilik()
+  expect(await app.data.servis.load()).toMatchObject({ problem: null, servis: [reads] })
+
+  expect(await app.data.servis.edit(id, { name: 'Bekam (Contoh)', price: 5000, minutes: 60 })).toMatchObject({
+    problem: null,
+  })
+  expect(await app.data.servis.load()).toMatchObject({
+    servis: [{ ...reads, name: 'Bekam (Contoh)', price: 5000, minutes: 60 }],
+  })
+})

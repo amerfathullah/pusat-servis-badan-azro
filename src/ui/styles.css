@@ -15,6 +15,8 @@
   --accent: #ae0606;
   --canvas: #ffffff;
   --chrome: #f5f6f6;
+  --band: #eaecec;
+  --silver: #c6c6c6;
   --ink: #121212;
   --ink-lead: #3c3c3c;
   --ink-body: #26332b;
@@ -44,6 +46,14 @@ h1 {
   font-size: 32px;
   font-weight: 500;
   line-height: 35.2px;
+}
+
+h2 {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 22px;
 }
 
 p {
@@ -89,6 +99,157 @@ p {
   border: 1px solid var(--hairline);
   background: var(--canvas);
   color: var(--primary-deep);
+}
+
+.button-outline:disabled {
+  border-color: var(--silver);
+  color: var(--ink-meta);
+  cursor: default;
+}
+
+/* Red never acts alone: the label always says what is deleted. */
+.destructive:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.text-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--primary);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.meta-note {
+  color: var(--ink-meta);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+/* Lists of records and their forms */
+
+.records {
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.records li {
+  padding: 16px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.records p {
+  margin-bottom: 12px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--band);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.form {
+  max-width: 480px;
+  overflow-wrap: anywhere;
+}
+
+.field {
+  margin-bottom: 16px;
+}
+
+.field label {
+  display: block;
+  color: var(--ink);
+}
+
+.field input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--rounded-md);
+  background: var(--canvas);
+  color: var(--ink);
+  font: inherit;
+}
+
+.field input[aria-invalid='true'] {
+  border-color: var(--accent);
+}
+
+.field p {
+  margin: 0;
+}
+
+/* Over the page: Undur and delete confirmation */
+
+.toast-area {
+  position: fixed;
+  inset: auto 16px calc(16px + var(--bottom-bar));
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  max-width: 560px;
+  padding: 12px 16px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--rounded-md);
+  background: var(--canvas);
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+
+.toast p {
+  margin: 0;
+}
+
+/* Room to scroll the end of a list out from under the toast, even its longest message. */
+body:has(.toast) .content {
+  padding-bottom: calc(280px + var(--bottom-bar));
+}
+
+.modal {
+  width: calc(100% - 32px);
+  max-width: 480px;
+  padding: 32px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--canvas);
+  color: var(--ink-body);
+  overflow-wrap: anywhere;
+}
+
+.modal::backdrop {
+  background: rgb(18 18 18 / 60%);
+}
+
+@media (min-width: 768px) {
+  .toast-area {
+    bottom: 24px;
+  }
 }
 
 /* The shell: global bar, tabs and content */
@@ -197,7 +358,7 @@ p {
 /* Lagi */
 
 dl {
-  margin: 0 0 32px;
+  margin: 0;
 }
 
 dt {
@@ -207,7 +368,11 @@ dt {
 }
 
 dd {
-  margin: 0;
+  margin: 0 0 16px;
+}
+
+dl ~ .button-outline {
+  margin-top: 16px;
 }
 
 /* Sign-in */

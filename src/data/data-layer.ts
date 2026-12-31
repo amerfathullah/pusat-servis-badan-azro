@@ -1,7 +1,9 @@
 import { FirebaseError } from 'firebase/app'
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type Auth } from 'firebase/auth'
-import { doc, getDocFromServer, runTransaction, type Firestore, type Transaction } from 'firebase/firestore'
+import { doc, getDocFromServer, type Firestore } from 'firebase/firestore'
 import type { Clock } from '../clock.ts'
+import { createSaving, isOffline, isRefusal } from './saving.ts'
+import { createServisList } from './servis.ts'
 
 const malaysiaDate = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Kuala_Lumpur',
@@ -32,6 +34,7 @@ export type DataLayer = ReturnType<typeof createDataLayer>
 
 export function createDataLayer({ auth, db, clock }: { auth: Auth; db: Firestore; clock: Clock }) {
   const settingsRecord = doc(db, 'tetapan', 'utama')
+  const saving = createSaving({ db, onRefusal: recheckAccess })
   const listeners = new Set<() => void>()
   let access: Access = { status: 'checking' }
   let signingOut = false
@@ -60,21 +63,6 @@ export function createDataLayer({ auth, db, clock }: { auth: Auth; db: Firestore
     }
     // Meanwhile the person may have signed out or changed account, or a newer check may have started.
     if (auth.currentUser === user && check === latestCheck) setAccess(next)
-  }
-
-  /**
-   * Every change goes through here. A transaction saves completely or not at
-   * all, and fails without internet instead of being queued.
-   */
-  async function change(update: (transaction: Transaction) => void | Promise<void>) {
-    try {
-      await runTransaction(db, async (transaction) => update(transaction))
-    } catch (error) {
-      // The record may be badly formed, or access may be gone. Only a read tells which.
-      if (isRefusal(error)) await recheckAccess()
-      throw error
-    }
-    await recheckAccess()
   }
 
   function accessAfter(error: unknown, email: string): Access {
@@ -110,11 +98,15 @@ export function createDataLayer({ auth, db, clock }: { auth: Auth; db: Firestore
 
     recheckAccess,
 
-    saveBusinessName(name: string) {
-      return change((transaction) => {
+    async saveBusinessName(name: string) {
+      await saving.change(async (transaction) => {
+        await transaction.get(settingsRecord)
         transaction.set(settingsRecord, { namaPerniagaan: name }, { merge: true })
       })
+      await recheckAccess()
     },
+
+    servis: createServisList({ db, saving, onRefusal: recheckAccess }),
 
     /** Today's date in Malaysia, as 31/12/2026. */
     today: () => malaysiaDate.format(clock()),
@@ -137,14 +129,6 @@ export function createDataLayer({ auth, db, clock }: { auth: Auth; db: Firestore
       await signOut(auth)
     },
   }
-}
-
-function isRefusal(error: unknown) {
-  return error instanceof FirebaseError && (error.code === 'permission-denied' || error.code === 'unauthenticated')
-}
-
-function isOffline(error: unknown) {
-  return error instanceof FirebaseError && error.code === 'unavailable'
 }
 
 function signInProblem(error: unknown): SignInProblem {

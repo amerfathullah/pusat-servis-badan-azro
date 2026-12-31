@@ -4,6 +4,7 @@ import type { DataLayer } from '../data/data-layer.ts'
 import { Areas } from './Areas.tsx'
 import { Notice } from './Notice.tsx'
 import { SignIn } from './SignIn.tsx'
+import { useOnReturn } from './useOnReturn.ts'
 
 /** Decides what the person may see. No area is shown until the database has allowed the account. */
 export function App({ data }: { data: DataLayer }) {
@@ -62,16 +63,5 @@ function useAccessChecks(data: DataLayer) {
     void data.recheckAccess()
   }, [data, pathname])
 
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void data.recheckAccess()
-    }
-    const onOnline = () => void data.recheckAccess()
-    document.addEventListener('visibilitychange', onVisible)
-    window.addEventListener('online', onOnline)
-    return () => {
-      document.removeEventListener('visibilitychange', onVisible)
-      window.removeEventListener('online', onOnline)
-    }
-  }, [data])
+  useOnReturn(data.recheckAccess)
 }

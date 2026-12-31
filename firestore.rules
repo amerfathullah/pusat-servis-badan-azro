@@ -19,9 +19,35 @@ service cloud.firestore {
         && data.namaPerniagaan.size() <= 100;
     }
 
+    // Whole sen, whole minutes, and a version that Undur uses to notice a newer change.
+    function isServis(data) {
+      return data.keys().hasOnly(['nama', 'harga', 'tempoh', 'tersembunyi', 'versi'])
+        && data.nama is string
+        && data.nama.trim().size() > 0
+        && data.nama.size() <= 100
+        && data.harga is int
+        && data.harga > 0
+        && data.tempoh is int
+        && data.tempoh >= 1
+        && data.tempoh <= 720
+        && data.tersembunyi is bool
+        && data.versi is int
+        && data.versi >= 1;
+    }
+
     match /tetapan/utama {
       allow read: if isAllowed();
       allow create, update: if isAllowed() && isSettings(request.resource.data);
+    }
+
+    match /servis/{id} {
+      allow read: if isAllowed();
+      allow create: if isAllowed() && isServis(request.resource.data);
+      allow update: if isAllowed() && isServis(request.resource.data)
+        && request.resource.data.versi == resource.data.versi + 1;
+      // The original four and Pakej Penuh can only be hidden. Later records refer to them.
+      allow delete: if isAllowed()
+        && !(id in ['urutan-seluruh-badan', 'urutan-refleksologi', 'bekam', 'sauna', 'pakej-penuh']);
     }
   }
 }
